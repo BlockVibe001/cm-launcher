@@ -7,10 +7,11 @@ const http = require('http');
 const zlib = require('zlib');
 const { URL } = require('url');
 const { spawn } = require('child_process');
-const { app } = require('electron');
+const { app, shell } = require('electron');
 const config = require('../config');
 const logger = require('../logger');
 const downloads = require('../system/downloads');
+const { downloadFile } = require('./downloader');
 const { extractZip } = require('../util/zipread');
 
 /**
@@ -26,9 +27,14 @@ const PRESETS = [
     name: '陶瓦联机',
     icon: '🏺',
     desc: '虚拟局域网联机工具，支持房间号直连',
-    // 随启动器内置；下面两条只在内置文件缺失 / 损坏时才用得上
-    url: 'https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-windows-x86_64-pkg.tar.gz',
-    mirrors: ['https://gitee.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-windows-x86_64-pkg.tar.gz'],
+    // 随启动器内置；下面几条只在内置文件缺失 / 损坏时才用得上。
+    // GitHub Releases 在国内经常连不上（连接被拒绝/超时），所以首选 Gitee 镜像
+    url: 'https://gitee.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-windows-x86_64-pkg.tar.gz',
+    mirrors: [
+      'https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-windows-x86_64-pkg.tar.gz',
+      'https://gh-proxy.com/https://github.com/burningtnt/Terracotta/releases/download/v0.4.2/terracotta-0.4.2-windows-x86_64-pkg.tar.gz',
+    ],
+    page: 'https://gitee.com/burningtnt/Terracotta/releases',
     exes: ['terracotta.exe', 'terracotta-0.4.2-windows-x86_64.exe', '陶瓦联机.exe', 'taohua联机.exe'],
     folders: ['陶瓦联机', 'Terracotta', 'Taohua', 'TaohuaLan'],
   },
@@ -37,9 +43,12 @@ const PRESETS = [
     name: 'EasyTier',
     icon: '🛰️',
     desc: '去中心化组网，跨网络联机；也可当通用内网穿透',
-    // 随启动器内置；下面两条只在内置文件缺失 / 损坏时才用得上
+    // 随启动器内置；GitHub 直连不通时自动换公共加速镜像（文件与官方一致）
     url: 'https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip',
-    mirrors: [],
+    mirrors: [
+      'https://gh-proxy.com/https://github.com/EasyTier/EasyTier/releases/download/v2.6.4/easytier-windows-x86_64-v2.6.4.zip',
+    ],
+    page: 'https://github.com/EasyTier/EasyTier/releases',
     exes: ['easytier-core.exe'],
     folders: ['easytier', 'EasyTier'],
   },
@@ -50,6 +59,7 @@ const PRESETS = [
     desc: '国内常用的 MC 内网穿透联机工具',
     // 官网的 webui 下载接口：给的是不带扩展名的裸 exe，所以要显式声明包型和落地文件名
     url: 'https://hongshi.site/api/download/webui?platform=windows&arch=amd64',
+    page: 'https://hongshi.site/',
     pkg: 'exe',
     file: 'hongshi-windows-amd64.exe',
     exes: ['hongshi-windows-amd64.exe', '红石联机.exe', 'redstonelan.exe', 'RedstoneLan.exe', '红石.exe'],
@@ -76,6 +86,12 @@ function exists(p) {
 
 function isDir(p) {
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+/** child 是否位于 parent 目录内部（用于区分「启动器托管」和「玩家手动指定」） */
+function isUnderDir(child, parent) {
+  const rel = path.relative(parent, child);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 function subdirs(root) {
@@ -439,9 +455,12 @@ function managedExe(id) {
  * 放在这里的工具点一下就能用，不需要下载，也不需要玩家自己准备安装包。
  */
 function bundledRoot() {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'tools')
-    : path.join(__dirname, '..', '..', '..', 'resources', 'tools');
+  // 不只看 app.isPackaged：某些环境（CI、套壳 IDE）会强制 isPackaged=true，
+  // 导致开发态去 process.resourcesPath 找 tools 而永远找不到。
+  // 直接判断哪个目录真实存在，两个运行形态都能命中。
+  const devDir = path.join(__dirname, '..', '..', '..', 'resources', 'tools');
+  const pkgDir = path.join(process.resourcesPath || '', 'tools');
+  return isDir(devDir) ? devDir : pkgDir;
 }
 
 function bundledExe(id) {
@@ -504,9 +523,68 @@ function install(id, file) {
     else if (path.basename(file) !== keep) fs.renameSync(file, dest);
   }
   const exe = managedExe(id);
-  if (exe) setPath(id, exe);
+  // 自动收纳的路径由启动器管理，不算「玩家手动指定」
+  if (exe) setPath(id, exe, undefined, { manual: false });
   logger.info(exe ? `联机工具已收纳：${id} → ${exe}` : `联机工具已收纳但未找到可执行文件：${id}`);
   return { dir, exe };
+}
+
+/**
+ * 把下载 / 解压 / 写盘过程中的底层错误归成一类，给出「下一步该做什么」。
+ * 玩家看到的不能只是 fetch 的原文，否则「404」「ECONNREFUSED」「EPERM」
+ * 全都长得像同一句「失败」，没法判断是源失效、断网还是杀软拦截。
+ * kind: nourl | notfound | network | checksum | permission | extract | download
+ */
+function classifyToolError(raw, preset, urls) {
+  const err = raw instanceof Error ? raw : new Error(String(raw || '未知错误'));
+  const msg = String(err.message || '');
+  const code = String((err.cause && err.cause.code) || err.code || '');
+  const all = `${msg} ${code}`;
+  const name = (preset && preset.name) || '该工具';
+  const first = urls && urls.length ? `（${urls[0]}）` : '';
+
+  let kind = 'download';
+  if (code === 'nourl' || /没有配置下载地址/.test(msg)) kind = 'nourl';
+  else if (/HTTP\s+(404|410)/i.test(msg)) kind = 'notfound';
+  else if (/SHA1|校验/i.test(msg)) kind = 'checksum';
+  else if (/不是有效的安装包/.test(msg)) kind = 'invalidpkg';
+  else if (/EPERM|EACCES|EBUSY|EROFS|ENOSPC|EISDIR/i.test(all)) kind = 'permission';
+  else if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|fetch failed|abort|timeout|超时/i.test(all)) kind = 'network';
+  else if (code === 'extract' || /解压|安装包不存在|没有找到可执行文件/.test(msg)) kind = 'extract';
+
+  const netReason = /ECONNREFUSED/i.test(all) ? '连接被拒绝'
+    : /ENOTFOUND|EAI_AGAIN/i.test(all) ? '域名解析失败'
+      : /ETIMEDOUT|timeout|超时/i.test(all) ? '连接超时'
+        : /ECONNRESET/i.test(all) ? '连接被重置'
+          : '无法建立连接';
+  const text = {
+    nourl: `${name} 没有可直接下载的地址：请点「打开下载页」手动下载，或点「指定」选择本机已安装的可执行文件。`,
+    notfound: `${name} 的下载地址已失效（HTTP 404，官方文件可能已下架或版本号变了）${first}。请点「打开下载页」手动下载最新安装包，或点「指定」选用本机已有的程序。`,
+    network: `${name} 下载失败：网络不可达（${netReason}）${first}。请检查网络或代理后重试；也可以点「打开下载页」手动下载，或点「指定」选择本地文件。`,
+    checksum: `${name} 校验不通过：下载的文件不完整或已损坏（临时文件已清理）。请重试，或手动下载后用「指定」选择。`,
+    invalidpkg: `${name} 下载到的不是有效的安装包（镜像可能返回了错误页），已删除。请重试、点「打开下载页」手动下载，或点「指定」选择本地文件。`,
+    permission: `${name} 写入工具目录失败（${code || '权限被拒绝'}）。通常是被安全软件拦截或没有写权限：请把启动器加入杀软白名单，或点「指定」直接指向已有的程序。`,
+    extract: `${name} 已下载，但解压后没有找到可执行文件。可能下载到的是错误页面或包不完整，请重试，或手动解压后用「指定」选择程序。`,
+    download: `${name} 下载失败：${msg || '未知原因'}。可以重试、点「打开下载页」手动下载，或点「指定」选择本地文件。`,
+  }[kind];
+
+  const out = new Error(text);
+  out.kind = kind;
+  out.cause = err;
+  return out;
+}
+
+/** 粗略校验下载到的包类型：镜像返回的 HTML 错误页 / 空文件不能当安装包继续解压 */
+function looksLikePackage(file, kind) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(4);
+    fs.readSync(fd, buf, 0, 4, 0);
+    fs.closeSync(fd);
+    if (kind === 'zip') return buf[0] === 0x50 && buf[1] === 0x4b;       // PK
+    if (kind === 'targz') return buf[0] === 0x1f && buf[1] === 0x8b;     // gzip
+    return buf[0] === 0x4d && buf[1] === 0x5a;                            // MZ
+  } catch { return false; }
 }
 
 /** 配置了 url 的预置工具：启动器自己下载并收纳（大陆优先走镜像） */
@@ -518,7 +596,7 @@ async function fetchTool(id) {
   if (already) return { dir: path.dirname(already), exe: already };
 
   const urls = [preset.url, ...(preset.mirrors || [])].filter(Boolean);
-  if (!urls.length) throw new Error(`${preset.name} 没有配置下载地址，请改用「装进启动器」选择安装包`);
+  if (!urls.length) throw classifyToolError(Object.assign(new Error('no url'), { code: 'nourl' }), preset);
 
   const dir = toolDir(id);
   // 收纳时要靠扩展名判断怎么解包；下载地址不带扩展名的（如官网接口）由 preset.pkg 说了算
@@ -529,35 +607,51 @@ async function fetchTool(id) {
     let lastErr = null;
     for (const u of urls) {
       try {
-        const res = await fetch(u, { headers: { 'User-Agent': 'BlockVibeLauncher/1.0.0' } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const total = Number(res.headers.get('content-length')) || 0;
-        const buf = Buffer.from(await res.arrayBuffer());
-        fs.writeFileSync(pkg, buf);
-        if (onProgress) onProgress({ percent: 100, received: buf.length, total: total || buf.length });
+        await downloadFile(u, pkg, null, undefined, onProgress, {
+          label: preset.name,
+          log: true,
+        });
         return pkg;
       } catch (e) {
         lastErr = e;
         logger.info(`下载 ${preset.name} 失败，换下一个源：${u}（${e.message}）`);
       }
     }
-    throw new Error(`下载失败：${lastErr ? lastErr.message : '所有下载源都不可用'}`);
+    throw classifyToolError(lastErr || new Error('所有下载源都不可用'), preset, urls);
   }, { url: urls[0], dest: pkg });
 
-  return install(id, pkg);
+  if (!looksLikePackage(pkg, kind)) {
+    try { fs.rmSync(pkg, { force: true }); } catch { /* ignore */ }
+    throw classifyToolError(Object.assign(new Error('下载到的不是有效的安装包'), { code: 'extract' }), preset, urls);
+  }
+
+  let res;
+  try {
+    res = install(id, pkg);
+  } catch (e) {
+    throw classifyToolError(Object.assign(new Error(e.message || String(e)), { code: 'extract' }), preset, urls);
+  }
+  if (!res.exe) {
+    throw classifyToolError(Object.assign(new Error('没有找到可执行文件'), { code: 'extract' }), preset, urls);
+  }
+  return res;
 }
 
 function detect() {
   const saved = config.get('lanTools') || {};
   const roots = searchRoots();
+  const toolsRootDir = toolsRoot();
   const tools = PRESETS.map((p) => {
-    const manual = (saved[p.id] && saved[p.id].path) || '';
+    const savedPath = (saved[p.id] && saved[p.id].path) || '';
     const managed = managedExe(p.id);
     const bundled = bundledExe(p.id);
-    const path0 = (manual && exists(manual) ? manual : '')
-      || managed
-      || bundled
-      || detectOne(p, roots);
+    // 手动指定：玩家在界面里点「指定」选的路径；老配置没有 manual 标记，
+    // 但路径不在托管目录里的，同样按手动指定处理
+    const manual = savedPath && exists(savedPath)
+      && (saved[p.id].manual === true || !isUnderDir(savedPath, toolsRootDir))
+      ? savedPath : '';
+    const scanned = detectOne(p, roots);
+    const path0 = manual || managed || bundled || scanned;
     return {
       id: p.id,
       name: p.name,
@@ -565,6 +659,7 @@ function detect() {
       desc: p.desc,
       path: path0,
       found: !!path0,
+      source: manual ? 'manual' : managed ? 'managed' : bundled ? 'bundled' : scanned ? 'detected' : '',
       manual: !!manual,
       managed: !!managed,
       bundled: !!bundled,
@@ -582,6 +677,7 @@ function detect() {
     desc: '添加任意可执行文件（其他联机工具 / 自己写的脚本）',
     path: customPath,
     found: !!customPath && exists(customPath),
+    source: customPath ? 'manual' : '',
     manual: !!customPath,
     custom: true,
   });
@@ -589,19 +685,74 @@ function detect() {
   return { tools, ips: localIPs(), ipv6: publicIPv6s() };
 }
 
-function setPath(id, p, name) {
+function setPath(id, p, name, opts = {}) {
   const all = { ...(config.get('lanTools') || {}) };
   if (!p) delete all[id];
-  else all[id] = { path: p, name: name || all[id]?.name || '' };
+  else all[id] = { path: p, name: name || all[id]?.name || '', manual: opts.manual === true };
   config.set('lanTools', all);
-  logger.info(p ? `登记联机工具 ${id}：${p}` : `清除联机工具 ${id}`);
+  logger.info(p ? `登记联机工具 ${id}：${p}${opts.manual ? '（手动指定）' : ''}` : `清除联机工具 ${id}`);
   return all;
 }
 
+/**
+ * 红石联机默认会用系统浏览器打开 WebUI。
+ * 这里用官方 `--no-browser` 参数让它只打印本地地址，再交给系统默认浏览器打开。
+ * 不走启动器内置浏览器，避免玩家在网页里误触内置浏览器的下载/登录逻辑。
+ */
+function launchRedstone(exe) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, ['--no-browser'], {
+      cwd: path.dirname(exe),
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    let settled = false;
+    let timer = null;
+    let output = '';
+    const finish = (err, url) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) {
+        try { child.kill(); } catch { /* 已经退出 */ }
+        reject(err);
+        return;
+      }
+      try { child.unref(); } catch { /* 忽略 */ }
+      // 显式交给系统默认浏览器，不经过启动器内置浏览器
+      shell.openExternal(url).catch(() => { /* 打开失败时进程已经启动，玩家仍可手动访问 */ });
+      resolve({ path: exe, pid: child.pid, url, external: true });
+    };
+    const scan = (buf) => {
+      output += String(buf || '');
+      const m = output.match(/http:\/\/127\.0\.0\.1:\d+\/?/);
+      if (m) finish(null, m[0]);
+    };
+    child.stdout.on('data', scan);
+    child.stderr.on('data', scan);
+    child.on('error', (e) => finish(new Error(`红石联机启动失败：${e.message}`)));
+    child.on('exit', (code) => {
+      if (!settled) finish(new Error(`红石联机已退出（${code}），没有返回 WebUI 地址`));
+    });
+    timer = setTimeout(() => {
+      finish(new Error('红石联机没有返回 WebUI 地址（等待超时），请确认红石版本是最新的'));
+    }, 8000);
+  });
+}
+
 function launch(id) {
+  const preset = PRESETS.find((p) => p.id === id);
   const exe = resolveExe(id);
-  if (!exe) throw new Error('未找到该工具的可执行文件，请先手动指定');
+  if (!exe) {
+    throw new Error(preset
+      ? `没有找到 ${preset.name} 的可执行文件：请先点「一键获取」或「打开下载页」，也可以点「指定」选择本机已安装的程序。`
+      : '未找到该工具的可执行文件，请先手动指定');
+  }
   if (!exists(exe)) throw new Error('可执行文件不存在，请重新指定');
+
+  // 红石联机：不再让 exe 拉起系统浏览器，改为把它的 WebUI 地址交给星云浏览器
+  if (id === 'redstone') return launchRedstone(exe);
 
   const child = spawn(exe, [], {
     cwd: path.dirname(exe),
@@ -627,6 +778,7 @@ module.exports = {
   launch,
   install,
   fetchTool,
+  classifyToolError,
   toolsRoot,
   bundledRoot,
   bundledExe,

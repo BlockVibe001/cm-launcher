@@ -1,0 +1,149 @@
+/* ============================================================
+   资源中心分类栏（#cat-bar）：iOS 分段控件式「滑动液态玻璃内胆」
+   - 只作用于资源中心这一排；下载页 #dl-bar、实验室 #lab-bar 不受影响。
+   - 滑块 .cat-thumb 由 cat-liquid.js 按当前 .cat-tab.active 的位置/宽度移动。
+   - 选择器统一带 #content #cat-bar 并使用 !important，用于压过
+     theme-apple.css 34.7 / 全局玻璃材质等历史覆盖规则。
+   ============================================================ */
+
+#content #cat-bar {
+  /* 轨道底色：接全局玻璃浓度，同时给一个下限，避免高饱和彩色壁纸透上来发脏 */
+  --cat-track-a: max(0.34, calc(var(--lkg-a, 0.4) + 0.08));
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px !important;
+  margin-bottom: 18px;
+  overflow-x: auto;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, var(--lkg-edge, 0.16)) !important;
+  background-color: transparent !important;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lkg-glow, 0.08)) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(158deg,
+      rgba(58, 64, 82, var(--cat-track-a)) 0%,
+      rgba(22, 25, 36, var(--cat-track-a)) 52%,
+      rgba(48, 54, 72, var(--cat-track-a)) 100%) !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
+  background-blend-mode: normal !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 18px 40px -28px rgba(0, 0, 0, 0.80) !important;
+  backdrop-filter: blur(calc(var(--glass-blur, 18px) * 0.85)) saturate(var(--glass-sat, 150%)) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur, 18px) * 0.85)) saturate(var(--glass-sat, 150%)) !important;
+  scrollbar-width: none;
+}
+#content #cat-bar::-webkit-scrollbar { display: none; }
+
+/* 亚克力 / 不透明档：轨道更厚，和全局材质语言一致 */
+body[data-material="acrylic"] #content #cat-bar {
+  --cat-track-a: max(0.44, var(--lkg-a, 0.5));
+}
+body[data-material="solid"] #content #cat-bar {
+  --cat-track-a: 0.92;
+}
+
+/* 滑动玻璃内胆（唯一的选中高亮，位置/宽度由 JS 写入） */
+#content #cat-bar .cat-thumb {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background:
+    radial-gradient(130% 170% at 18% -35%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.13) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 8px 22px -14px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px) saturate(190%);
+  -webkit-backdrop-filter: blur(12px) saturate(190%);
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.2s ease;
+  will-change: transform, width;
+}
+/* 首次定位完成后才开启滑动，避免进页面时从 0 宽度滑过来 */
+#content #cat-bar.cat-thumb-ready .cat-thumb {
+  transition:
+    transform 0.38s cubic-bezier(0.25, 0.8, 0.25, 1),
+    width 0.38s cubic-bezier(0.25, 0.8, 0.25, 1),
+    opacity 0.2s ease;
+}
+
+/* 标签本身不再各自带选中底色，全部交给 thumb */
+#content #cat-bar .cat-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px !important;
+  padding: 0 18px !important;
+  border: 1px solid transparent !important;
+  border-bottom-color: transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: none !important;
+  color: rgba(255, 255, 255, 0.62) !important;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.2s ease !important;
+}
+#content #cat-bar .cat-tab:hover {
+  color: rgba(255, 255, 255, 0.9) !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: transparent !important;
+}
+#content #cat-bar .cat-tab.active,
+#content #cat-bar .cat-tab.active:hover {
+  color: #ffffff !important;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ---------- 浅色模式：白玻璃轨道 + 纯白内胆 ---------- */
+html body[data-mode="light"] #content #cat-bar {
+  --cat-track-a: 0.55;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(238, 241, 248, 0.55) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(15, 23, 42, 0.05),
+    0 16px 34px -28px rgba(20, 30, 54, 0.40) !important;
+  backdrop-filter: blur(18px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+}
+html body[data-mode="light"] #content #cat-bar .cat-thumb {
+  border-color: rgba(15, 23, 42, 0.08);
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.86) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 18px -12px rgba(20, 30, 54, 0.45);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html body[data-mode="light"] #content #cat-bar .cat-tab {
+  color: rgba(15, 25, 45, 0.55) !important;
+}
+html body[data-mode="light"] #content #cat-bar .cat-tab:hover {
+  color: rgba(10, 18, 32, 0.9) !important;
+  background: rgba(15, 23, 42, 0.05) !important;
+}
+html body[data-mode="light"] #content #cat-bar .cat-tab.active,
+html body[data-mode="light"] #content #cat-bar .cat-tab.active:hover {
+  color: #0a1220 !important;
+}

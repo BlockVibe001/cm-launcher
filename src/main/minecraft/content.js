@@ -79,12 +79,13 @@ function writeProp(file, key, value) {
 function listResourcePacks(gameDir) {
   const dir = sub(gameDir, 'resourcepacks');
   const opts = parseOptionsTxt(gameDir);
-  const enabled = new Set();
+  const enabledOrder = [];
   try {
     JSON.parse(opts.resourcePacks || '[]').forEach((x) => {
-      enabled.add(String(x).replace(/^file\//, ''));
+      enabledOrder.push(String(x).replace(/^file\//, ''));
     });
   } catch {}
+  const enabled = new Set(enabledOrder);
 
   const items = [];
   if (fs.existsSync(dir)) {
@@ -100,6 +101,7 @@ function listResourcePacks(gameDir) {
         name,
         type: st.isDirectory() ? 'folder' : 'zip',
         enabled: enabled.has(name),
+        order: enabledOrder.indexOf(name),   // -1 = 未启用；数字越大优先级越高
         size: st.isDirectory() ? dirSize(full) : st.size,
         icon: st.isDirectory() && fs.existsSync(icon) ? icon : null,
         path: full,
@@ -115,6 +117,20 @@ function toggleResourcePack(gameDir, name, on) {
   try { list = JSON.parse(opts.resourcePacks || '[]'); } catch {}
   list = list.filter((x) => String(x).replace(/^file\//, '') !== name);
   if (on) list.push(`file/${name}`);   // 放最后 = 优先级最高
+  writeOption(gameDir, 'resourcePacks', JSON.stringify(list));
+  return listResourcePacks(gameDir);
+}
+
+/** 调整已启用资源包的加载顺序：dir = 'up' 提升优先级 / 'down' 降低 */
+function reorderResourcePack(gameDir, name, dir) {
+  const opts = parseOptionsTxt(gameDir);
+  let list = [];
+  try { list = JSON.parse(opts.resourcePacks || '[]'); } catch {}
+  const i = list.findIndex((x) => String(x).replace(/^file\//, '') === name);
+  if (i < 0) return listResourcePacks(gameDir);
+  const j = dir === 'up' ? i + 1 : i - 1;
+  if (j < 0 || j >= list.length) return listResourcePacks(gameDir);
+  [list[i], list[j]] = [list[j], list[i]];
   writeOption(gameDir, 'resourcePacks', JSON.stringify(list));
   return listResourcePacks(gameDir);
 }
@@ -149,7 +165,76 @@ function listShaderPacks(gameDir) {
       });
     }
   }
+  // 排序规则：启用项置顶 → 用户自定义顺序 → 名称。Iris/OptiFine 同时只能启用一个光影，
+  // 所以「优先级」在这里表现为列表顺序，不能实现多光影同时生效。
+  const order = readShaderOrder(gameDir);
+  const rank = (n) => {
+    const i = order.indexOf(n);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  items.sort((a, b) => (Number(b.enabled) - Number(a.enabled))
+    || (rank(a.name) - rank(b.name))
+    || a.name.localeCompare(b.name));
+  items.forEach((it, i) => { it.order = i; });
   return items;
+}
+
+function shaderOrderPath(gameDir) {
+  return sub(gameDir, 'config', 'shader-order.json');
+}
+
+function readShaderOrder(gameDir) {
+  try {
+    const arr = JSON.parse(fs.readFileSync(shaderOrderPath(gameDir), 'utf8'));
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
+  } catch { return []; }
+}
+
+function writeShaderOrder(gameDir, names) {
+  const p = shaderOrderPath(gameDir);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(names, null, 2));
+}
+
+/** 调整未启用光影的列表顺序：dir = 'up' / 'down'。启用项固定置顶，不参与移动。 */
+function reorderShaderPack(gameDir, name, dir) {
+  const items = listShaderPacks(gameDir);
+  const movable = items.filter((i) => !i.enabled).map((i) => i.name);
+  const i = movable.indexOf(name);
+  if (i < 0) return items;
+  const j = dir === 'up' ? i - 1 : i + 1;
+  if (j < 0 || j >= movable.length) return items;
+  [movable[i], movable[j]] = [movable[j], movable[i]];
+  writeShaderOrder(gameDir, movable);
+  return listShaderPacks(gameDir);
+}
+
+/* ---------- 光影参数（Iris） ---------- */
+
+const SHADER_PARAM_KEYS = new Set([
+  'shadowMapResolution',
+  'shadowDistance',
+  'shadowMapAntiAliasing',
+]);
+
+function shaderSettings(gameDir) {
+  const p = readProp(sub(gameDir, 'config', 'iris.properties'));
+  return {
+    hasIris: fs.existsSync(sub(gameDir, 'config', 'iris.properties')),
+    pack: p.shaderPack || '',
+    shadowMapResolution: p.shadowMapResolution || '2048',
+    shadowDistance: p.shadowDistance || '12',
+    shadowMapAntiAliasing: p.shadowMapAntiAliasing || '2',
+  };
+}
+
+/** 写入 Iris 参数。OptiFine 的 optionsshaders.txt 键名不同，这里只改 Iris 配置文件。 */
+function setShaderParam(gameDir, key, value) {
+  if (!SHADER_PARAM_KEYS.has(key)) throw new Error('不支持的光影参数');
+  const v = String(value).trim();
+  if (!/^\d+$/.test(v)) throw new Error('参数值必须是整数');
+  writeProp(sub(gameDir, 'config', 'iris.properties'), key, v);
+  return shaderSettings(gameDir);
 }
 
 function enableShaderPack(gameDir, name) {
@@ -264,8 +349,12 @@ function deleteInDir(gameDir, category, name) {
 module.exports = {
   listResourcePacks,
   toggleResourcePack,
+  reorderResourcePack,
   listShaderPacks,
   enableShaderPack,
+  reorderShaderPack,
+  shaderSettings,
+  setShaderParam,
   currentShaderPack,
   listSaves,
   listScreenshots,
@@ -273,4 +362,5 @@ module.exports = {
   readLogFile,
   deleteInDir,
   dirSize,
+  writeOption,
 };

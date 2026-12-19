@@ -152,7 +152,7 @@
     }
     var s = read();
     var cur = s.current;
-    if (cur && THEMES[cur] && s.unlocked.indexOf(cur) >= 0) {
+    if (cur && THEMES[cur]) {
       // 不再强制覆盖 data-mode：隐藏主题只改 accent/背景，深浅色由用户在设置里自己选
       document.body.setAttribute('data-secret', cur);
     } else {
@@ -193,31 +193,18 @@
 
     Object.keys(THEMES).forEach(function (id) {
       var meta = THEMES[id];
-      var unlocked = s.unlocked.indexOf(id) >= 0;
+      // 这三个主题作为「可选配色」直接开放：不再需要凑条件解锁，
+      // 否则用户点了只会弹一个 🔒 提示，看起来就是「没反应」
+      var unlocked = true;
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ui-opt fx-secret-btn'
-        + (unlocked && s.current === id ? ' on' : '')
-        + (unlocked ? '' : ' locked');
+        + (s.current === id ? ' on' : '');
       btn.dataset.secret = id;
-      if (unlocked) {
-        btn.textContent = t(meta.nameKey);
-      } else {
-        var name = document.createElement('span');
-        name.textContent = '🔒 ' + t(meta.nameKey);
-        var cond = document.createElement('span');
-        cond.className = 'fx-cond';
-        cond.textContent = t(meta.hintKey);
-        btn.appendChild(name);
-        btn.appendChild(cond);
-      }
+      btn.textContent = t(meta.nameKey);
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         var cur = read();
-        if (cur.unlocked.indexOf(id) < 0) {
-          toast(t('fx.theme.lockedToast', { name: t(meta.nameKey), hint: t(meta.hintKey) }));
-          return;
-        }
         cur.current = (cur.current === id) ? '' : id; // 再点一次取消 → 回退官方主题
         write(cur);
         applyThemeWrapped();

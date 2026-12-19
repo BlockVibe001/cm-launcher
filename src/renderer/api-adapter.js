@@ -32,6 +32,9 @@
     'msrv:mod:search': () => [],
     'msrv:mod:files': () => [],
     'msrv:shader:search': () => [],
+    'msrv:members:list': () => ({ running: false, onlineCount: 0, maxPlayers: 0, players: [] }),
+    'splash:themes': () => [{ id: 'default', name: '默认', available: true, reason: '' }],
+    'splash:scene:get': () => ({ ok: true, id: 'default', name: '默认', readonly: true, scene: { version: 2, timeline: [], interactive: [] } }),
   };
 
   const call = (channel, args) => invoke(channel, args).catch((e) => {
@@ -89,6 +92,13 @@
     configGetAll: () => call('config:get'),
     configSet: (key, value) => call('config:set', { key, value }),
     configUpdate: (obj) => call('config:update', { obj }),
+    splashListThemes: () => call('splash:themes', {}),
+    splashImportTheme: () => Promise.resolve({ ok: false, error: '当前外壳不支持导入主题包' }),
+    splashOpenThemes: () => Promise.resolve({ ok: false, error: '当前外壳不支持打开主题目录' }),
+    splashGetScene: (id) => call('splash:scene:get', { id }),
+    splashSaveScene: () => Promise.resolve({ ok: false, error: '当前外壳不支持编辑动画' }),
+    splashCreateTheme: () => Promise.resolve({ ok: false, error: '当前外壳不支持新建主题' }),
+    splashAddAsset: () => Promise.resolve({ ok: false, error: '当前外壳不支持添加素材' }),
 
     // 自定义背景
     wallpaperPick: () => call('wallpaper:pick'),
@@ -259,7 +269,8 @@
     skinLocalDelete: (name) => call('skin:localDelete', { name }),
     skinUploadOfficial: (filePath, variant) => call('skin:uploadOfficial', { filePath, variant }),
     skinUploadYggdrasil: (filePath, variant) => call('skin:uploadYggdrasil', { filePath, variant }),
-    skinLibrary: (base, query, page) => call('skin:library', { base, query, page }),
+    skinLibrary: (base, query, page, opts) => call('skin:library', { base, query, page, opts }),
+    skinApplyStation: (base, tid, kind) => call('skin:applyStation', { base, tid, kind }),
     skinCurrent: () => call('skin:current'),
     skinUse: (filePath) => call('skin:use', { filePath }),
     skinHistory: () => call('skin:history'),
@@ -321,6 +332,34 @@
     easytierLeave: () => call('easytier:leave'),
     onEasytierState: on('easytier:state'),
 
+    // 统一联机命名空间：Tauri 端先按 backend 映回已实现的通道
+    linkInfo: () => call('easytier:info'),
+    linkState: () => call('easytier:state'),
+    linkHost: (opts = {}) => {
+      if (opts.backend === 'pcl-legacy') return call('easytier:pclHost', { opts });
+      if (opts.backend === 'manual' && opts.networkName) return call('easytier:manualHost', { opts });
+      return call('easytier:host', { opts });
+    },
+    linkJoin: (opts = {}) => {
+      if (opts.backend === 'pcl-legacy') return call('easytier:pclJoin', { opts });
+      if (opts.backend === 'manual' && opts.networkName) return call('easytier:manualJoin', { opts });
+      return call('easytier:join', { opts });
+    },
+    linkLeave: () => call('easytier:leave'),
+    onLinkState: on('easytier:state'),
+
+    // 星云直连（Tauri 端暂未接 Go 后台，查询返回空值，页面仍可渲染）
+    nebulaInfo: () => call('nebula:info'),
+    nebulaState: () => call('nebula:state'),
+    nebulaHost: (opts) => call('nebula:host', { opts }),
+    nebulaJoin: (opts) => call('nebula:join', { opts }),
+    nebulaJoinEdge: (opts) => call('nebula:joinEdge', { opts }),
+    nebulaLeave: () => call('nebula:leave'),
+    nebulaInternalHost: (opts) => call('nebula:internalHost', { opts }),
+    nebulaInternalJoin: (opts) => call('nebula:internalJoin', { opts }),
+    nebulaInternalLeave: () => call('nebula:internalLeave'),
+    onNebulaState: on('nebula:state'),
+
     // 一键开服（独立服务端；Tauri 端查询走 STUBS 兜底）
     msrvList: () => call('msrv:list'),
     msrvTypes: (mcVersion) => call('msrv:types', { mcVersion }),
@@ -341,6 +380,8 @@
     msrvModSearch: (id, query) => call('msrv:mod:search', { id, query }),
     msrvModFiles: (id, projectId) => call('msrv:mod:files', { id, projectId }),
     msrvModInstall: (id, file) => call('msrv:mod:install', { id, file }),
+    msrvMembersList: (id) => call('msrv:members:list', { id }),
+    msrvMemberAction: (id, action, name, value) => call('msrv:members:action', { id, action, name, value }),
     msrvPackExport: (id, opts) => call('msrv:pack:export', { id, opts }),
     msrvShaderSearch: (query, mcVersion) => call('msrv:shader:search', { query, mcVersion }),
     msrvShaderInstall: (file, instanceId) => call('msrv:shader:install', { file, instanceId }),
@@ -354,6 +395,10 @@
     bedrockOpenStore: () => Promise.resolve({ ok: false, error: '当前环境不支持基岩版' }),
     bedrockOpenSaves: () => Promise.resolve({ ok: false, error: '当前环境不支持基岩版' }),
     bedrockInstallPackage: () => Promise.resolve({ ok: false, error: '当前环境不支持基岩版' }),
+    bedrockImportAddon: () => Promise.resolve({ ok: false, error: '当前环境不支持基岩版' }),
+    bedrockCfSearch: () => Promise.resolve([]),
+    bedrockCfFiles: () => Promise.resolve([]),
+    bedrockCfInstall: () => Promise.resolve({ ok: false, error: '当前环境不支持基岩版' }),
     bedrockWindowsVersions: (force) => call('bedrock:windows-versions', { force: !!force }),
     bedrockVersions: (force) => call('bedrock:versions', { force: !!force }),
     bedrockVersionDownloads: (version, kind) => call('bedrock:version-downloads', { version, kind }),
@@ -378,6 +423,17 @@
     pluginsOpenDir: () => call('plugins:open-dir'),
     onPluginNotify: on('plugin:notify'),
 
+    // MCP Host：Tauri 适配层暂未接子进程宿主，统一降级为不可用
+    mcpList: () => Promise.resolve([]),
+    mcpAdd: () => Promise.resolve({ ok: false, canceled: true }),
+    mcpToggle: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+    mcpRemove: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+    mcpRestart: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+    mcpInstallSample: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+    mcpOpenDir: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+    mcpTools: () => Promise.resolve([]),
+    mcpCallTool: () => Promise.resolve({ ok: false, error: '当前外壳不支持 MCP' }),
+
     // 云同步：非 Electron 适配层没有主进程文件系统权限，整体降级为不可用
     syncGet: () => Promise.resolve({ url: '', username: '', includeSaves: false, lastSyncAt: 0, hasPassword: false }),
     syncSave: () => Promise.resolve({ ok: false, error: '当前环境不支持云同步' }),
@@ -393,6 +449,8 @@
     cloudBackupCreate: () => Promise.resolve({ ok: false, error: '当前环境不支持云端备份' }),
     cloudBackupList: () => Promise.resolve({ ok: false, error: '当前环境不支持云端备份' }),
     cloudBackupRestore: () => Promise.resolve({ ok: false, error: '当前环境不支持云端备份' }),
+    cloudBackupDelete: () => Promise.resolve({ ok: false, error: '当前环境不支持云端备份' }),
+    cloudBackupPrune: () => Promise.resolve({ ok: false, error: '当前环境不支持云端备份' }),
 
     // 好友分享：需要主进程读写实例与模组目录
     friendsExport: () => Promise.resolve({ ok: false, error: '当前环境不支持好友分享' }),
@@ -419,6 +477,7 @@
 
     // 外部打开
     openUrl: (url) => call('shell:open', { url }),
+    openExternal: (url) => call('shell:openExternal', { url }).catch(() => call('shell:open', { url })),
     openPath: (p) => call('shell:openPath', { p }),
     sysOpenApp: (name, opts) => call('sys:openApp', { name, opts }),
     sysOpenUrl: (url) => call('shell:open', { url }).then((ok) => ({ ok })),

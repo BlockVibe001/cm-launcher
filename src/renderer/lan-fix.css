@@ -1,0 +1,133 @@
+/* 联机页修补：玻璃跟随主题（深/浅）+ 通透度滑杆，不再写死一套深色。
+   全透明会让雪山这种亮壁纸把字冲没，所以只加一层很薄的纱（不是实底），
+   再靠大模糊把背景细节糊掉，做到“透但看得清”。 */
+
+#content .page[data-page="servers"] .page-title {
+  color: #fff !important;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, .5);
+}
+#content .page[data-page="servers"] .page-sub,
+#content .page[data-page="servers"] .hint-text {
+  color: rgba(255, 255, 255, .8) !important;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, .55);
+}
+
+/* 卡片底色不再写死深色：浓度跟随全局玻璃变量（--lkg-a / --panel-a），
+   只给一个保证亮壁纸下可读的下限；模糊也用全局值，避免额外加糊发闷。 */
+#content .page[data-page="servers"] .lan-card {
+  --lan-a: max(0.16, calc(var(--lkg-a, var(--panel-a, 0.30)) * 0.92));
+  background:
+    linear-gradient(158deg,
+      rgba(72, 80, 102, var(--lan-a)) 0%,
+      rgba(24, 28, 42, var(--lan-a)) 52%,
+      rgba(50, 56, 76, var(--lan-a)) 100%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%)) !important;
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 150%)) !important;
+  border: 1px solid var(--lkg-edge, rgba(255, 255, 255, .14)) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    0 18px 44px -24px rgba(0, 0, 0, .5),
+    inset 0 1px 0 rgba(255, 255, 255, .14) !important;
+}
+#content .page[data-page="servers"] .lan-title { font-size: 15.5px !important; color: #fff !important; }
+#content .page[data-page="servers"] .lan-desc { color: rgba(255, 255, 255, .72) !important; }
+
+#content .page[data-page="servers"] .tc-panel {
+  background: rgba(255, 255, 255, .055) !important;
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+  border-radius: 13px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+#content .page[data-page="servers"] .tc-status,
+#content .page[data-page="servers"] .tc-room { color: rgba(255, 255, 255, .78) !important; }
+#content .page[data-page="servers"] .field label { color: rgba(255, 255, 255, .74) !important; font-size: 11.5px !important; }
+#content .page[data-page="servers"] .input {
+  background: rgba(255, 255, 255, .08) !important;
+  border: 1px solid rgba(255, 255, 255, .15) !important;
+  color: #f4f6fb !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur, 18px) * .6)) !important;
+  backdrop-filter: blur(calc(var(--glass-blur, 18px) * .6)) !important;
+}
+#content .page[data-page="servers"] .input:focus {
+  border-color: rgba(120, 160, 255, .8) !important;
+  box-shadow: 0 0 0 3px rgba(70, 120, 255, .18) !important;
+}
+#content .page[data-page="servers"] .input::placeholder { color: rgba(255, 255, 255, .42) !important; }
+#content .page[data-page="servers"] select.input option { color: #14171d; background: #fff; }
+
+#content .page[data-page="servers"] .tabs {
+  background: rgba(255, 255, 255, .07) !important;
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+  border-radius: 11px !important;
+  padding: 3px !important;
+  display: inline-flex !important;
+  gap: 3px !important;
+}
+#content .page[data-page="servers"] .tabs .tab {
+  border: 0 !important;
+  background: transparent !important;
+  color: rgba(255, 255, 255, .66) !important;
+  border-radius: 9px !important;
+  height: 28px !important;
+  padding: 0 16px !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+  transition: color .2s ease, background .2s ease !important;
+}
+#content .page[data-page="servers"] .tabs .tab.active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12)) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 6px 14px -10px rgba(0, 0, 0, .6) !important;
+}
+#content .page[data-page="servers"] .tc-foot { border-top-color: rgba(255, 255, 255, .12) !important; }
+#content .page[data-page="servers"] details summary { color: rgba(255, 255, 255, .8) !important; }
+
+/* 房卡这种超长串要能换行，别把复制按钮挤到字里 */
+#content .page[data-page="servers"] .tc-code,
+#content .page[data-page="servers"] .lan-ip {
+  display: block;
+  max-width: 100%;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .10);
+  border: 1px solid rgba(255, 255, 255, .14);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  letter-spacing: .02em;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  color: #bcd2ff !important;
+}
+#content .page[data-page="servers"] .tc-room [data-nb-copy] { margin: 0 0 10px; }
+
+/* ---------- 浅色档：白纱玻璃 + 深字（跟设置里的外观联动） ---------- */
+body[data-mode="light"] #content .page[data-page="servers"] .page-title { color: #14171d !important; text-shadow: none; }
+body[data-mode="light"] #content .page[data-page="servers"] .page-sub,
+body[data-mode="light"] #content .page[data-page="servers"] .hint-text { color: #4b5260 !important; text-shadow: none; }
+body[data-mode="light"] #content .page[data-page="servers"] .lan-card {
+  --lan-la: max(0.34, calc(var(--lkg-a, var(--panel-a, 0.50)) * 0.9));
+  background: linear-gradient(158deg,
+    rgba(255, 255, 255, var(--lan-la)),
+    rgba(246, 248, 255, var(--lan-la))) !important;
+  border-color: rgba(15, 23, 42, .10) !important;
+  box-shadow: 0 18px 44px -24px rgba(20, 28, 48, .28), inset 0 1px 0 #fff !important;
+}
+body[data-mode="light"] #content .page[data-page="servers"] .lan-title { color: #14171d !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .lan-desc,
+body[data-mode="light"] #content .page[data-page="servers"] .tc-status,
+body[data-mode="light"] #content .page[data-page="servers"] .tc-room,
+body[data-mode="light"] #content .page[data-page="servers"] .field label { color: #4b5260 !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .tc-panel { background: rgba(15, 23, 42, .04) !important; border-color: rgba(15, 23, 42, .08) !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .input { background: rgba(255, 255, 255, .8) !important; border-color: rgba(15, 23, 42, .12) !important; color: #14171d !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .input::placeholder { color: rgba(20, 23, 29, .42) !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .tabs { background: rgba(15, 23, 42, .05) !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .tabs .tab { color: #5b6270 !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .tabs .tab.active { background: #fff !important; color: #14171d !important; }
+body[data-mode="light"] #content .page[data-page="servers"] .tc-code,
+body[data-mode="light"] #content .page[data-page="servers"] .lan-ip {
+  background: rgba(15, 23, 42, .05);
+  border-color: rgba(15, 23, 42, .10);
+  color: #2f56c9 !important;
+}

@@ -1,0 +1,244 @@
+/* ==========================================================================
+   苹果 Liquid Glass · 全局版
+   --------------------------------------------------------------------------
+   1) 侧栏导航指示器：一块会流动的玻璃。点哪个菜单它滑到哪个；
+      按住鼠标拖动时它跟着走并轻微拉伸，松手吸附到最近的一项。
+      菜单本身不动位置（仍在左侧竖排），只是高亮换成了液态玻璃。
+   2) 全站补全：toast、弹窗、分段控件、标签、输入框统一纳入玻璃配方。
+   玻璃浓度只认设置里的「液态玻璃强度」——--g（0 = 接近实心，1 = 最通透）。
+   ========================================================================== */
+
+/* ==================== 1. 侧栏液态玻璃指示器 ==================== */
+.sidenav { position: relative; }
+
+.sidenav .lg-nav-blob {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 14px;
+  height: 46px;
+  border-radius: 14px;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  transition:
+    top 0.35s cubic-bezier(0.25, 0.8, 0.25, 1),
+    height 0.35s cubic-bezier(0.25, 0.8, 0.25, 1),
+    transform 0.2s ease-out,
+    opacity 0.25s ease;
+  /* iOS 液态玻璃选中块：低透白 + 强模糊饱和 + 细亮边 + 顶部内高光。
+     所有浓度随设置里的「液态玻璃强度」--g 变化（g≈0.7 时对齐苹果基准值）。 */
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, calc(0.10 + var(--g, 0.7) * 0.16)) 0%,
+      rgba(255, 255, 255, calc(0.05 + var(--g, 0.7) * 0.10)) 100%);
+  border: 1px solid rgba(255, 255, 255, calc(0.14 + var(--g, 0.7) * 0.18));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.18 + var(--g, 0.7) * 0.22)),
+    0 2px 12px rgba(0, 0, 0, 0.10);
+  -webkit-backdrop-filter: blur(calc(6px + var(--g, 0.7) * 10px)) saturate(200%) brightness(1.05);
+  backdrop-filter: blur(calc(6px + var(--g, 0.7) * 10px)) saturate(200%) brightness(1.05);
+}
+
+/* 顶部镜面高光：玻璃的断面亮沿（克制，不做发光） */
+.sidenav .lg-nav-blob::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px auto 1px;
+  height: 48%;
+  border-radius: 13px 13px 60% 60% / 13px 13px 42% 42%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0));
+  opacity: 0.5;
+}
+
+/* 底部折射亮边：仅保留极轻的白色折射 */
+.sidenav .lg-nav-blob::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 4px;
+  height: 5px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.55), transparent 72%);
+  filter: blur(1.6px);
+  opacity: 0.32;
+}
+
+/* 首次定位不播动画、拖动时不做缓动 */
+.sidenav .lg-nav-blob.is-instant { transition: none !important; }
+.sidenav .lg-nav-blob.is-drag {
+  transition: top 0s linear, height 0.18s ease, opacity 0.2s ease;
+}
+
+/* 点击瞬间：液面先被"吸"一下再回弹 */
+.sidenav .lg-nav-blob.is-jump { animation: lgBlobJump 0.46s cubic-bezier(0.3, 1.3, 0.4, 1); }
+@keyframes lgBlobJump {
+  0%   { transform: scaleY(0.86) scaleX(1.06); }
+  55%  { transform: scaleY(1.09) scaleX(0.965); }
+  100% { transform: scaleY(1) scaleX(1); }
+}
+
+/* 有了玻璃块之后，原来的蓝色实心高亮让位 */
+body[data-lg-nav="1"] .sidenav .nav-item {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+body[data-lg-nav="1"] .sidenav .nav-item.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+body[data-lg-nav="1"] .sidenav .nav-item.active .nav-ico svg { stroke: #fff; }
+body[data-lg-nav="1"] .sidenav .nav-item.active::before { display: none; }
+
+/* 浅色主题：选中块换成 iOS 浅色白玻璃，图标/文字用苹果蓝 */
+body[data-mode="light"] .sidenav .lg-nav-blob {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(244, 247, 253, 0.66));
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 3px 14px rgba(20, 40, 90, 0.14);
+}
+body[data-mode="light"][data-lg-nav="1"] .sidenav .nav-item.active {
+  color: #007aff !important;
+}
+body[data-mode="light"][data-lg-nav="1"] .sidenav .nav-item.active .nav-ico svg {
+  stroke: #007aff;
+}
+
+/* 手机底部栏若启用，同一块玻璃也能横向跟随（只在 .mobile-tabs 可见时生效） */
+.mobile-tabs { position: relative; }
+.mobile-tabs .lg-nav-blob { display: none; }
+
+/* ==================== 2. 全站玻璃补全（深色） ==================== */
+html body[data-material]:not([data-mode="light"]) :is(
+  .toast, .modal, .seg, .seg-group, .empty-tip
+) {
+  background-image:
+    var(--lg-grain-image, none),
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lkg-glow, 0.10)) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(158deg,
+      rgba(66, 74, 96, var(--lkg-a, 0.60)) 0%,
+      rgba(30, 35, 48, var(--lkg-a, 0.60)) 50%,
+      rgba(52, 60, 78, var(--lkg-a, 0.60)) 100%) !important;
+  background-size: var(--lg-grain-size, auto), auto, 100% 100% !important;
+  background-repeat: repeat, no-repeat, no-repeat !important;
+  background-blend-mode: var(--lg-grain-blend, normal), normal, normal !important;
+  border-color: rgba(255, 255, 255, var(--lkg-edge, 0.30)) !important;
+  -webkit-backdrop-filter: blur(calc(6px + var(--g, 0.7) * 34px)) saturate(calc(115% + var(--g, 0.7) * 80%)) brightness(calc(1 + var(--g, 0.7) * 0.08)) !important;
+  backdrop-filter: blur(calc(6px + var(--g, 0.7) * 34px)) saturate(calc(115% + var(--g, 0.7) * 80%)) brightness(calc(1 + var(--g, 0.7) * 0.08)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.12 + var(--g, 0.7) * 0.34)),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 26px 64px -30px rgba(0, 0, 0, calc(0.42 + (1 - var(--g, 0.7)) * 0.22)) !important;
+}
+
+/* 输入框 / 下拉：轻玻璃片，不加 backdrop-filter，避免整页输入框一起糊 */
+html body[data-material]:not([data-mode="light"]) :is(
+  .input, input.input, select.input, textarea.input, .search-input
+) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.028)) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 1px 3px rgba(0, 0, 0, 0.16) !important;
+}
+
+/* 输入框聚焦：蓝边 + 柔和光晕 */
+html body[data-material]:not([data-mode="light"]) :is(
+  .input, input.input, select.input, textarea.input, .search-input
+):focus {
+  border-color: rgba(126, 180, 255, 0.62) !important;
+  box-shadow:
+    0 0 0 3px rgba(96, 156, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* 分段控件选中态：白玻璃，跟苹果分段控件一致（tabs 保持主题原样，避免整条透成暖色） */
+html body[data-material]:not([data-mode="light"]) .seg > .is-on,
+html body[data-material]:not([data-mode="light"]) .seg-group > .is-on {
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #0a1016 !important;
+}
+
+/* ==================== 3. 全站玻璃补全（浅色） ==================== */
+html body[data-mode="light"][data-material] :is(
+  .toast, .modal, .seg, .seg-group, .empty-tip
+) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(246, 249, 255, 0.72) 100%) !important;
+  border-color: rgba(0, 0, 0, calc(0.05 + (1 - var(--g, 0.7)) * 0.05)) !important;
+  -webkit-backdrop-filter: blur(calc(6px + var(--g, 0.7) * 30px)) saturate(calc(120% + var(--g, 0.7) * 60%)) !important;
+  backdrop-filter: blur(calc(6px + var(--g, 0.7) * 30px)) saturate(calc(120% + var(--g, 0.7) * 60%)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 22px 54px -26px rgba(20, 24, 40, calc(0.18 + var(--g, 0.7) * 0.14)) !important;
+}
+
+html body[data-mode="light"][data-material] :is(
+  .input, input.input, select.input, textarea.input, .search-input
+) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(240, 245, 252, 0.72)) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+/* ==================== 4. 桌面端滚动条：细、暗、圆 ==================== */
+html body[data-material] ::-webkit-scrollbar { width: 9px; height: 9px; }
+html body[data-material] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+}
+html body[data-material] ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+
+/* ==================== 5. 可复用苹果液态玻璃工具类 ====================
+   玩家自制小组件 / 插件面板可直接加 class="liquid-glass"；
+   浓度同样跟随设置里的 --g。不强制覆盖启动器既有面板，避免串色。 */
+.liquid-glass {
+  background:
+    linear-gradient(180deg,
+      rgba(255, 255, 255, calc(0.07 + var(--g, 0.7) * 0.06)) 0%,
+      rgba(255, 255, 255, calc(0.03 + var(--g, 0.7) * 0.03)) 100%);
+  border: 1px solid rgba(255, 255, 255, calc(0.12 + var(--g, 0.7) * 0.10));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.14 + var(--g, 0.7) * 0.12)),
+    0 4px 24px rgba(0, 0, 0, 0.10);
+  -webkit-backdrop-filter: blur(calc(10px + var(--g, 0.7) * 14px)) saturate(180%) brightness(1.05);
+  backdrop-filter: blur(calc(10px + var(--g, 0.7) * 14px)) saturate(180%) brightness(1.05);
+  border-radius: 14px;
+}
+
+.liquid-glass-btn {
+  background: rgba(255, 255, 255, calc(0.08 + var(--g, 0.7) * 0.06));
+  border: 1px solid rgba(255, 255, 255, calc(0.14 + var(--g, 0.7) * 0.08));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+.liquid-glass-btn:hover {
+  background: rgba(255, 255, 255, calc(0.14 + var(--g, 0.7) * 0.08));
+  transform: translateY(-1px);
+}
+
+/* 浅色主题下的工具类 */
+body[data-mode="light"] .liquid-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(244, 247, 253, 0.62));
+  border-color: rgba(0, 0, 0, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 4px 24px rgba(20, 24, 40, 0.10);
+}
+body[data-mode="light"] .liquid-glass-btn {
+  background: rgba(255, 255, 255, 0.7);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+body[data-mode="light"] .liquid-glass-btn:hover {
+  background: rgba(255, 255, 255, 0.92);
+}

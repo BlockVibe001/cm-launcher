@@ -1,0 +1,69 @@
+/* 配方生成器：3×3 合成表做成居中的「工作台」卡片，右侧字段与说明对齐 */
+
+.rc-workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.95fr) minmax(260px, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 10px;
+}
+
+.rc-craft-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 20px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.rc-craft-col .rc-label {
+  align-self: stretch;
+  margin-top: 0;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.rc-craft-col .craft-grid {
+  margin-top: 0;
+  justify-content: center;
+  grid-template-columns: repeat(3, 64px);
+  gap: 8px;
+}
+
+.rc-craft-col .craft-cell {
+  width: 64px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.rc-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 4px;
+  max-width: none;
+}
+
+.rc-side .field {
+  margin: 0;
+}
+
+.rc-side .hint-text {
+  margin-top: 2px;
+}
+
+@media (max-width: 880px) {
+  .rc-workspace {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .rc-craft-col .craft-cell {
+    width: 56px;
+    height: 50px;
+  }
+}

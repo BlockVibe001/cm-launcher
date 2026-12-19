@@ -12,8 +12,37 @@
   <link rel="stylesheet" href="layout-fix.css">
   <link rel="stylesheet" href="mod-picker.css">
   <link rel="stylesheet" href="lab-tools.css">
+  <link rel="stylesheet" href="splash-layer.css">
+  <link rel="stylesheet" href="ai-apple.css">
+  <link rel="stylesheet" href="lan-fix.css">
+<link rel="stylesheet" href="ai-glass.css">
+<link rel="stylesheet" href="glass-apple.css">
+<link rel="stylesheet" href="island-apple.css">
+<link rel="stylesheet" href="skin-center-pro.css">
+<link rel="stylesheet" href="lg-liquid.css">
+<link rel="stylesheet" href="ai-popout.css">
+<link rel="stylesheet" href="cat-liquid.css">
+<link rel="stylesheet" href="nav-liquid.css">
+<link rel="stylesheet" href="island-compact.css">
+<link rel="stylesheet" href="glass-clear-unify.css">
+<link rel="stylesheet" href="seg-liquid.css">
 </head>
 <body>
+  <div class="nebula-splash" id="nebula-splash" aria-hidden="true">
+    <div class="ns-cosmos" aria-hidden="true">
+      <span class="ns-cosmos-stars"></span>
+      <i class="ns-aurora ns-aurora-1"></i>
+      <i class="ns-aurora ns-aurora-2"></i>
+      <i class="ns-aurora ns-aurora-3"></i>
+      <span class="ns-cosmos-vignette"></span>
+    </div>
+    <div class="ns-art" id="ns-art"><div class="ns-orb"></div></div>
+    <div class="ns-title" id="ns-title">星云启动器</div>
+    <div class="ns-sub">星云之上 · 触手可及</div>
+    <div class="ns-progress" aria-hidden="true"><i></i></div>
+    <div class="ns-stages" id="ns-stages"></div>
+    <div class="ns-hint">按 ESC 或点击任意位置跳过</div>
+  </div>
   <!-- 背景光斑层（液态玻璃的折射底衬） -->
   <div class="bg-layer" aria-hidden="true">
     <img class="bg-media" id="bg-image" alt="" hidden>
@@ -69,32 +98,17 @@
         <button class="nav-item" data-page="instances" type="button" aria-label="实例管理">
           <span class="nav-ico"><svg viewBox="0 0 20 20"><rect x="3.4" y="3.4" width="6.2" height="6.2" rx="1.6"/><rect x="10.4" y="3.4" width="6.2" height="6.2" rx="1.6"/><rect x="3.4" y="10.4" width="6.2" height="6.2" rx="1.6"/><rect x="10.4" y="10.4" width="6.2" height="6.2" rx="1.6"/></svg></span><span class="nav-label" data-i18n="nav.instances">实例管理</span>
         </button>
-        <button class="nav-item" data-page="versions" type="button" aria-label="版本管理">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><path d="M10 3.6 16.6 7 10 10.4 3.4 7Z"/><path d="M4 10.4 10 13.6 16 10.4"/><path d="M4 13.6 10 16.8 16 13.6"/></svg></span><span class="nav-label" data-i18n="nav.versions">版本管理</span>
-        </button>
         <button class="nav-item" data-page="center" type="button" aria-label="资源中心">
           <span class="nav-ico"><svg viewBox="0 0 20 20"><path d="M10 3.4 16.6 10 10 16.6 3.4 10Z"/><circle cx="10" cy="10" r="2.1"/></svg></span><span class="nav-label" data-i18n="nav.center">资源中心</span>
         </button>
         <button class="nav-item" data-page="servers" type="button" aria-label="联机大厅">
           <span class="nav-ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.4"/><path d="M3.8 10h12.4"/><path d="M10 3.6c2.4 2.2 2.4 10.6 0 12.8"/><path d="M10 3.6c-2.4 2.2-2.4 10.6 0 12.8"/></svg></span><span class="nav-label" data-i18n="nav.servers">联机大厅</span>
         </button>
-        <button class="nav-item" data-page="lab" type="button" aria-label="星云实验室">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><path d="M8.2 3.8h3.6"/><path d="M9.1 3.8v4.3L5.6 15a1.3 1.3 0 0 0 1.1 1.9h6.6a1.3 1.3 0 0 0 1.1-1.9L10.9 8.1V3.8"/></svg></span><span class="nav-label" data-i18n="nav.lab">星云实验室</span>
-        </button>
-        <button class="nav-item" data-page="account" type="button" aria-label="账号中心">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="7.2" r="2.6"/><path d="M5.3 16.2c.6-2.6 2.4-3.9 4.7-3.9s4.1 1.3 4.7 3.9"/></svg></span><span class="nav-label" data-i18n="nav.account">账号中心</span>
-        </button>
-        <button class="nav-item" data-page="skins" type="button" aria-label="皮肤中心">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><rect x="3.8" y="3.8" width="12.4" height="12.4" rx="2.2"/><circle cx="10" cy="8.4" r="1.7"/><path d="M6.7 14.2c.5-1.7 1.8-2.5 3.3-2.5s2.8.8 3.3 2.5"/></svg></span><span class="nav-label" data-i18n="nav.skins">皮肤中心</span>
-        </button>
-        <button class="nav-item" data-page="downloads" type="button" aria-label="下载与日志">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><path d="M10 3.6v7.6"/><path d="M6.9 8.7 10 11.9l3.1-3.2"/><path d="M4.4 14.1v2.3h11.2v-2.3"/></svg></span><span class="nav-label" data-i18n="nav.downloads">下载与日志</span>
-        </button>
-        <button class="nav-item" data-page="tools" type="button" aria-label="工具箱">
-          <span class="nav-ico"><svg viewBox="0 0 20 20"><path d="M12.6 3.4a4 4 0 0 0-4.1 5.2L3.8 13.3a1.7 1.7 0 0 0 2.4 2.4l4.7-4.7a4 4 0 0 0 5.2-4.1l-2.3 2.3-2.4-.5-.5-2.4z"/></svg></span><span class="nav-label" data-i18n="nav.tools">工具箱</span>
-        </button>
         <button class="nav-item" data-page="settings" type="button" aria-label="设置">
           <span class="nav-ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.9"/><path d="M10 3.2v2.1M10 14.7v2.1M3.2 10h2.1M14.7 10h2.1M5.2 5.2l1.5 1.5M13.3 13.3l1.5 1.5M14.8 5.2l-1.5 1.5M6.7 13.3l-1.5 1.5"/></svg></span><span class="nav-label" data-i18n="nav.settings">设置</span>
+        </button>
+        <button class="nav-item" data-page="more" type="button" aria-label="更多">
+          <span class="nav-ico"><svg viewBox="0 0 20 20"><rect x="3.8" y="3.8" width="4.4" height="4.4" rx="1.3"/><rect x="11.8" y="3.8" width="4.4" height="4.4" rx="1.3"/><rect x="3.8" y="11.8" width="4.4" height="4.4" rx="1.3"/><rect x="11.8" y="11.8" width="4.4" height="4.4" rx="1.3"/></svg></span><span class="nav-label" data-i18n="nav.more">更多</span>
         </button>
 
         <div class="sidenav-foot">
@@ -125,6 +139,9 @@
       </button>
       <button class="nav-item" data-page="settings" type="button">
         <span class="nav-ico"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.9"/><path d="M10 3.2v2.1M10 14.7v2.1M3.2 10h2.1M14.7 10h2.1M5.2 5.2l1.5 1.5M13.3 13.3l1.5 1.5M14.8 5.2l-1.5 1.5M6.7 13.3l-1.5 1.5"/></svg></span><span class="nav-label">设置</span>
+      </button>
+      <button class="nav-item" data-page="more" type="button">
+        <span class="nav-ico"><svg viewBox="0 0 20 20"><rect x="3.8" y="3.8" width="4.4" height="4.4" rx="1.3"/><rect x="11.8" y="3.8" width="4.4" height="4.4" rx="1.3"/><rect x="3.8" y="11.8" width="4.4" height="4.4" rx="1.3"/><rect x="11.8" y="11.8" width="4.4" height="4.4" rx="1.3"/></svg></span><span class="nav-label">更多</span>
       </button>
     </nav>
   </div>
@@ -159,12 +176,29 @@
   <script src="locales/zh-CN.js"></script>
   <script src="locales/zh-TW.js"></script>
   <script src="locales/en.js"></script>
+  <script src="locales/ja.js"></script>
+  <script src="locales/ko.js"></script>
+  <script src="locales/de.js"></script>
+  <script src="locales/fr.js"></script>
+  <script src="locales/es.js"></script>
+  <script src="locales/pt-BR.js"></script>
+  <script src="locales/ru.js"></script>
+  <script src="locales/it.js"></script>
+  <script src="locales/tr.js"></script>
   <script src="i18n.js"></script>
   <script src="api-adapter.js"></script>
   <script src="glass-motion.js"></script>
+  <script src="ai-liquid.js"></script>
   <script src="voice.js"></script>
   <script src="wallpaper-fx.js"></script>
+  <script src="splash-layer.js"></script>
   <script src="app.js"></script>
+  <script src="../common/legacy-pe-core.js"></script>
+  <script src="legacy-pe.js"></script>
+  <script src="lg-nav.js"></script>
+  <script src="ai-popout.js"></script>
+  <script src="cat-liquid.js"></script>
+  <script src="seg-liquid.js"></script>
   <!-- feat_*.js 由 app.js 的 loadFeatureScripts() 在首帧之后按原顺序异步加载 -->
 </body>
 </html>

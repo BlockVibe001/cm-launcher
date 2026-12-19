@@ -3,7 +3,7 @@
  * 实现：
  *  - 包装 api.mrInstallPack：安装后把 { projectId, versionId, name } 写入
  *    localStorage「cm.packmeta[instanceId]」（mrpack.rs 本身不记录来源）。
- *  - api 扩展：window.api.packStatus / packApply
+ *  - api 扩展：window.cmApiExt.packStatus / packApply（window.api 只读，不能挂属性）
  *  - 入口：实例详情页 .inst-head .row 追加「🔄 检查整合包更新」按钮
  *    （所有实例都显示；非整合包实例点击后提示来源无法识别）
  *  - 弹窗：当前版本 → 最新版本 → diff 统计（新增/变动/移除，可展开文件清单）
@@ -96,7 +96,12 @@
     } catch (e) { /* 忽略存储异常 */ }
   }
 
-  /* ---------- 包装 api.mrInstallPack：记录整合包来源 ---------- */
+  /* ---------- 包装 mrInstallPack：记录整合包来源 ----------
+   * contextBridge 暴露的 window.api 是只读的，不能直接改写属性（会抛
+   * "Cannot assign to read only property"）。改成挂一份扩展对象，
+   * 调用方优先使用它；Tauri 下 api 可写也一样走这里，行为统一。
+   */
+  const apiExt = window.cmApiExt || {};
   const origInstallPack = window.api && window.api.mrInstallPack;
   if (origInstallPack && !origInstallPack.__fxUpdWrapped) {
     const wrapped = async function (file, root) {
@@ -121,14 +126,14 @@
       return r;
     };
     wrapped.__fxUpdWrapped = true;
-    window.api.mrInstallPack = wrapped;
+    apiExt.mrInstallPack = wrapped;
   }
 
   /* ---------- api 扩展 ---------- */
-  window.api.packStatus = (gameDir, projectId, packVersion) =>
+  apiExt.packStatus = (gameDir, projectId, packVersion) =>
     window.__invoke('pack:status', { gameDir, projectId, packVersion });
   // Rust 签名固定为 (game_dir, version_id, files)：removed 并入 files 对象传递
-  window.api.packApply = (gameDir, versionId, files, removed) =>
+  apiExt.packApply = (gameDir, versionId, files, removed) =>
     window.__invoke('pack:apply', {
       gameDir,
       versionId,
@@ -138,6 +143,7 @@
         removed: removed || [],
       },
     });
+  window.cmApiExt = apiExt;
 
   /* ---------- 更新弹窗 ---------- */
   function fileListHtml(list, color) {
@@ -189,7 +195,7 @@
     async function run() {
       let r;
       try {
-        r = await window.api.packStatus(gameDir, meta.projectId, meta.versionId || null);
+        r = await apiExt.packStatus(gameDir, meta.projectId, meta.versionId || null);
       } catch (e) {
         body.innerHTML = `<div class="fx-upd-err">${escapeHtml((e && e.message) || String(e))}</div>`;
         return;
@@ -231,7 +237,7 @@
         applyBtn.textContent = t('fx-update.applying');
         let res;
         try {
-          res = await window.api.packApply(gameDir, r.latestVersionId, diff, diff.removed);
+          res = await apiExt.packApply(gameDir, r.latestVersionId, diff, diff.removed);
         } catch (e) {
           toast((e && e.message) || String(e), true);
           applyBtn.disabled = false;
@@ -260,6 +266,8 @@
   }
 
   /* ---------- 入口：实例详情页 .inst-head .row 追加按钮 ---------- */
+  // 更新依赖 Tauri 后端的 pack:status / pack:apply 命令；Electron 下不显示入口。
+  if (!window.__invoke) return;
   window.__onHook('pageRendered', (page) => {
     if (page !== 'instance') return;
     const row = document.querySelector('.inst-head .row');

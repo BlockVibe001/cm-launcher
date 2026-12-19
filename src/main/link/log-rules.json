@@ -1,0 +1,12 @@
+{
+  "_comment": "日志规则表。解析器只做「匹配 -> 映射」，不做业务判断。改规则不需要改流程代码。",
+  "_note": "pattern 为正则字符串；具体文案必须用真实日志样本校准后再定稿，禁止凭空写正则。",
+  "rules": [
+    { "name": "ip.assigned", "pattern": "(10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})", "capture": "virtualIp", "stage": "connected" },
+    { "name": "net.listening", "pattern": "(listen|listening|node started|ready)", "stage": "connected", "flags": "i" },
+    { "name": "net.handshake", "pattern": "(handshak|connecting|peer connected)", "stage": "handshaking", "flags": "i" },
+    { "name": "err.auth", "pattern": "(auth|secret|credential).*(fail|invalid|mismatch)", "errorCode": "E_AUTH", "flags": "i" },
+    { "name": "err.relay", "pattern": "(relay|peer).*(unreachable|timeout|refused)", "errorCode": "E_RELAY", "flags": "i" },
+    { "name": "err.nat", "pattern": "(nat|punch).*(fail|symmetric)", "errorCode": "E_NAT", "flags": "i" }
+  ]
+}

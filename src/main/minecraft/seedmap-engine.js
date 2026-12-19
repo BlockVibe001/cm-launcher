@@ -9,13 +9,16 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
-const { app } = require('electron');
 const logger = require('../logger');
 
 function exePath() {
-  const root = app.isPackaged
-    ? path.join(process.resourcesPath, 'tools')
-    : path.join(__dirname, '..', '..', '..', 'resources', 'tools');
+  // 打包后走 resources/tools；源码运行时用仓库里的 resources/tools。
+  // 不看 app.isPackaged：某些环境会把它强行置为 true（如冒烟测试），
+  // 用目录是否存在判断更稳，也让 dev 与安装版共用同一套检测。
+  const devRoot = path.join(__dirname, '..', '..', '..', 'resources', 'tools');
+  const packedRoot = path.join(process.resourcesPath || '', 'tools');
+  const devExe = path.join(devRoot, 'seedmap', 'seedmap.exe');
+  const root = fs.existsSync(devExe) ? devRoot : packedRoot;
   return path.join(root, 'seedmap', 'seedmap.exe');
 }
 

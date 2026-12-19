@@ -1,4 +1,4 @@
-/* ============================================================
+﻿﻿/* ============================================================
  * feat_backup.js — 世界备份管理
  * 实现：
  *  - api 扩展：window.api.backupCreate / backupList / backupRestore / backupDelete
@@ -9,6 +9,25 @@
  * ============================================================ */
 (function () {
   'use strict';
+
+  // Tauri 用 window.__invoke；Electron 用 preload 暴露的 backup* 频道。
+  // 两者都没有时不挂载入口，避免留下「点了就报错」的按钮。
+  const useTauri = !!window.__invoke;
+  const hasElectron = !useTauri && !!(window.api && window.api.backupCreate);
+  if (!useTauri && !hasElectron) return;
+
+  /** 统一后端调用：Tauri 走 __invoke，Electron 走 IPC */
+  const backupApi = useTauri ? {
+    create: (gameDir, saveName) => window.__invoke('backup:create', { gameDir, saveName }),
+    list: (gameDir) => window.__invoke('backup:list', { gameDir }),
+    restore: (gameDir, backupFile) => window.__invoke('backup:restore', { gameDir, backupFile }),
+    delete: (gameDir, backupFile) => window.__invoke('backup:delete', { gameDir, backupFile }),
+  } : {
+    create: (gameDir, saveName) => window.api.backupCreate(gameDir, saveName),
+    list: (gameDir) => window.api.backupList(gameDir),
+    restore: (gameDir, backupFile) => window.api.backupRestore(gameDir, backupFile),
+    delete: (gameDir, backupFile) => window.api.backupDelete(gameDir, backupFile),
+  };
 
   /* ---------- 文案（中文优先；en 走 _phrases 运行时 DOM 翻译） ---------- */
   window.__DICT__['zh-CN'] = window.__DICT__['zh-CN'] || {};
@@ -61,11 +80,13 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  /* ---------- api 扩展 ---------- */
-  window.api.backupCreate = (gameDir, saveName) => window.__invoke('backup:create', { gameDir, saveName });
-  window.api.backupList = (gameDir) => window.__invoke('backup:list', { gameDir });
-  window.api.backupRestore = (gameDir, backupFile) => window.__invoke('backup:restore', { gameDir, backupFile });
-  window.api.backupDelete = (gameDir, backupFile) => window.__invoke('backup:delete', { gameDir, backupFile });
+  /* ---------- api 扩展（仅 Tauri 需要，Electron 已由 preload 提供） ---------- */
+  if (useTauri) {
+    window.api.backupCreate = (gameDir, saveName) => window.__invoke('backup:create', { gameDir, saveName });
+    window.api.backupList = (gameDir) => window.__invoke('backup:list', { gameDir });
+    window.api.backupRestore = (gameDir, backupFile) => window.__invoke('backup:restore', { gameDir, backupFile });
+    window.api.backupDelete = (gameDir, backupFile) => window.__invoke('backup:delete', { gameDir, backupFile });
+  }
 
   function failMsg(e) { return '操作失败：' + ((e && e.message) || e); }
 
@@ -75,19 +96,50 @@
     mask.innerHTML = `
       <div class="modal" style="width:460px">
         <div class="modal-title">💾 世界备份管理</div>
+        <div class="hint-text" id="fx-backup-dir" style="margin:0 0 8px"></div>
         <div class="fx-backup-list" id="fx-backup-list"><div class="empty-tip" style="padding:18px 0">加载中…</div></div>
         <div class="modal-actions">
+          <button type="button" class="btn sm" id="fx-backup-dir-pick">选择位置</button>
           <button type="button" class="btn" id="fx-backup-close">关闭</button>
         </div>
       </div>
     `;
     document.body.appendChild(mask);
     const listEl = mask.querySelector('#fx-backup-list');
+    const dirLine = mask.querySelector('#fx-backup-dir');
+    const dirBtn = mask.querySelector('#fx-backup-dir-pick');
+
+    async function paintDir() {
+      if (!dirLine) return;
+      try {
+        const o = window.api && window.api.autoBackupOpts ? await window.api.autoBackupOpts() : null;
+        const dir = o && o.backupDir;
+        dirLine.textContent = `备份位置：${dir || '默认（游戏目录\\backups）'}`;
+        if (dirBtn) dirBtn.style.display = window.api && window.api.autoBackupSave ? '' : 'none';
+      } catch (e) {
+        dirLine.textContent = '备份位置：默认（游戏目录）';
+      }
+    }
+    if (dirBtn) {
+      dirBtn.onclick = async () => {
+        try {
+          const dir = await window.api.pickDir();
+          if (!dir) return;
+          const o = await window.api.autoBackupSave({ backupDir: dir });
+          await paintDir();
+          if (o && o.backupDir) toast('备份位置已改为：' + o.backupDir);
+          refresh();
+        } catch (e) {
+          toast(failMsg(e), true);
+        }
+      };
+    }
+    paintDir();
 
     async function refresh() {
       let items = [];
       try {
-        const r = await window.api.backupList(gameDir);
+        const r = await backupApi.list(gameDir);
         items = (r && r.items) || [];
       } catch (e) { items = []; }
       if (!items.length) {
@@ -111,7 +163,7 @@
           if (!window.confirm('恢复会覆盖同名世界（已存在则自动改名），继续？')) return;
           ev.target.disabled = true;
           try {
-            const r = await window.api.backupRestore(gameDir, b.file);
+            const r = await backupApi.restore(gameDir, b.file);
             if (!r || !r.ok) { toast('操作失败：' + ((r && r.error) || '未知错误'), true); return; }
             toast('已恢复世界「' + (r.saveName || b.saveName) + '」');
             window.loadSavesTab(inst, gameDir, body);
@@ -124,7 +176,7 @@
           if (!window.confirm('删除这条备份？此操作不可恢复')) return;
           ev.target.disabled = true;
           try {
-            const r = await window.api.backupDelete(gameDir, b.file);
+            const r = await backupApi.delete(gameDir, b.file);
             if (!r || !r.ok) { toast('操作失败：' + ((r && r.error) || '未知错误'), true); return; }
             toast('已删除备份');
             refresh();
@@ -175,7 +227,7 @@
       btn.onclick = async () => {
         btn.disabled = true;
         try {
-          const r = await window.api.backupCreate(gameDir, s.name);
+          const r = await backupApi.create(gameDir, s.name);
           if (!r || !r.ok) { toast('操作失败：' + ((r && r.error) || '未知错误'), true); return; }
           toast('已备份世界「' + s.name + '」');
         } catch (e) {
@@ -195,3 +247,4 @@
     };
   }
 })();
+

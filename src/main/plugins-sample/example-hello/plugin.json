@@ -1,0 +1,10 @@
+{
+  "id": "example-hello",
+  "name": "示例插件",
+  "version": "1.0.0",
+  "description": "演示如何注册一个命令和一个界面入口，并读取自己的配置",
+  "author": "星云启动器",
+  "main": "index.js",
+  "apiVersion": 1,
+  "permissions": ["command", "ui.entry", "notify", "config"]
+}

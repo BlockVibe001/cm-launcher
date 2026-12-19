@@ -1,0 +1,166 @@
+/* ==========================================================================
+   island-compact.css — 星云启动器 · 轻通知灵动岛（苹果灵动岛两段入场）
+   --------------------------------------------------------------------------
+   只作用于 .island-pill.island-compact（普通短提示）：
+     阶段一：顶部正中一颗 40×40 黑圆弹性落下（JS 先加 .pop）；
+     阶段二：落定后向两侧展开成单行胶囊，显示标题（JS 延迟再加 .expanded）。
+   下载进度 / 授权按钮 / 带描述的富通知不加 .island-compact，走通用大胶囊。
+   本文件后加载，用 id 特异性 + !important 终裁旧的多轮尺寸覆盖。
+   ========================================================================== */
+
+/* 通知层固定到窗口最顶部居中（屏幕中央的 .center 试用变体保持原位） */
+#notify-island:not(.center) {
+  position: fixed !important;
+  top: 10px;
+  left: 0;
+  right: 0;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  z-index: 10000;
+  pointer-events: none;
+}
+#notify-island:not(.center) .island-list {
+  align-items: center;
+  pointer-events: none;
+}
+#notify-island:not(.center) .island-pill {
+  pointer-events: auto;
+}
+
+/* ---------- 阶段一：40×40 黑圆，从顶部落下 ---------- */
+#notify-island .island-pill.island-compact,
+#notify-island .island-pill.island-compact.pop {
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  background: #000 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 14px 32px -12px rgba(0, 0, 0, 0.85) !important;
+  overflow: hidden;
+  will-change: width, max-width, transform, opacity;
+  transform: translateY(-26px) scale(0.7);
+  opacity: 0;
+  transition:
+    transform 0.5s cubic-bezier(0.22, 1.28, 0.34, 1),
+    opacity 0.18s ease,
+    max-width 0.42s cubic-bezier(0.22, 1.12, 0.34, 1),
+    width 0.42s cubic-bezier(0.22, 1.12, 0.34, 1),
+    padding 0.3s ease,
+    gap 0.3s ease;
+}
+
+/* 落定（.expanded 由 JS 在落下后延迟添加，因此这里只负责位移/透明度） */
+#notify-island .island-pill.island-compact.pop {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+/* ---------- 阶段二：向两侧展开成单行文字胶囊 ---------- */
+#notify-island .island-pill.island-compact.expanded {
+  width: auto !important;
+  min-width: 40px !important;
+  max-width: min(320px, calc(100vw - 24px)) !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 16px 0 9px !important;
+  gap: 8px !important;
+  justify-content: flex-start !important;
+  border-radius: 999px !important;
+}
+
+/* 图标：无第二层灰圈底板，展开时留在左侧 */
+#notify-island .island-pill.island-compact .island-ico {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  font-size: 17px !important;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+/* 标题文字：收起时由通用规则压成 0 宽，展开后淡入；这里只保证单行省略 */
+#notify-island .island-pill.island-compact .island-text {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+}
+#notify-island .island-pill.island-compact .island-title {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* compact 不会生成描述/进度/按钮；双保险不占空间（注意：不隐藏标题 .island-text） */
+#notify-island .island-pill.island-compact .island-desc,
+#notify-island .island-pill.island-compact .island-bar,
+#notify-island .island-pill.island-compact .island-actions {
+  display: none !important;
+  width: 0 !important;
+  max-width: 0 !important;
+  opacity: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* 报错图标保留轻微红色语义，但不套圆形底板 */
+#notify-island .island-pill.island-compact.err .island-ico {
+  background: none !important;
+  box-shadow: none !important;
+}
+
+/* 下载 / 授权等大胶囊里的图标同样不套第二层灰圈，与轻通知保持一致 */
+#notify-island .island-pill:not(.island-compact) .island-ico {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* ---------- 退场：缩回圆并向上淡出 ---------- */
+#notify-island .island-pill.island-compact.leaving {
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  justify-content: center !important;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.85);
+  pointer-events: none;
+  transition:
+    transform 0.28s ease,
+    opacity 0.2s ease,
+    max-width 0.28s ease,
+    width 0.28s ease,
+    padding 0.28s ease,
+    gap 0.28s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #notify-island .island-pill.island-compact,
+  #notify-island .island-pill.island-compact.pop,
+  #notify-island .island-pill.island-compact.expanded {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}

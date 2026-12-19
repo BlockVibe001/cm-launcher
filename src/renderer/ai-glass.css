@@ -1,0 +1,544 @@
+/* ============================================================
+   ai-glass.css — 星云 AI 新外观（液态玻璃）
+   ------------------------------------------------------------
+   加载顺序：所有 AI 相关样式之后（index.html 最后一张）。
+   只改外观与可见性，不动任何业务逻辑：
+   - 整套面板换成通透的白玻璃 + 蓝紫光晕，层次分开
+   - 对话区加宽、字号行高放大，用户/助手两种消息形态分明
+   - 顶部只留对话需要的东西：模式切换、Agent 工具、最小化全部收起
+   - 最小化后的悬浮胶囊（灵动岛）不再出现
+   ============================================================ */
+
+/* ---------- 遮罩 ---------- */
+#ai-modal-overlay {
+  background:
+    radial-gradient(1100px 680px at 18% -8%, rgba(86, 124, 255, .22), transparent 62%),
+    radial-gradient(920px 560px at 90% 110%, rgba(154, 96, 255, .18), transparent 64%),
+    rgba(6, 8, 14, .46) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  backdrop-filter: blur(26px) saturate(150%) !important;
+}
+
+/* ---------- 主窗 ---------- */
+#ai-modal-overlay .ai-shell {
+  width: min(1220px, 95vw) !important;
+  height: min(820px, 92vh) !important;
+  max-width: none !important;
+  max-height: none !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 28px !important;
+  border: 1px solid rgba(255, 255, 255, .17) !important;
+  overflow: hidden !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .025) 32%, rgba(255, 255, 255, .05)),
+    rgba(15, 17, 24, .60) !important;
+  -webkit-backdrop-filter: blur(52px) saturate(190%) brightness(1.05) !important;
+  backdrop-filter: blur(52px) saturate(190%) brightness(1.05) !important;
+  box-shadow:
+    0 50px 130px -36px rgba(0, 0, 0, .88),
+    inset 0 1px 0 rgba(255, 255, 255, .30),
+    inset 0 -1px 0 rgba(0, 0, 0, .30) !important;
+  animation: apShellIn .42s var(--ap-spring, cubic-bezier(.34, 1.3, .5, 1)) both !important;
+}
+
+/* ---------- 左栏 ---------- */
+#ai-modal-overlay .ai-side {
+  width: 252px !important;
+  flex: 0 0 252px !important;
+  margin: 0 !important;
+  padding: 20px 14px 16px !important;
+  border: 0 !important;
+  border-right: 1px solid rgba(255, 255, 255, .07) !important;
+  border-radius: 28px 0 0 28px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .012)) !important;
+  box-sizing: border-box !important;
+}
+
+#ai-modal-overlay .ai-logo {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 12px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: #fff !important;
+  font-size: 16px !important;
+  background: linear-gradient(150deg, rgba(120, 160, 255, .62), rgba(150, 110, 255, .42)) !important;
+  border: 1px solid rgba(255, 255, 255, .22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 22px -8px rgba(90, 120, 255, .85) !important;
+}
+
+#ai-modal-overlay .ai-side-name {
+  font-size: 14px !important;
+  font-weight: 650 !important;
+  letter-spacing: .2px !important;
+}
+
+#ai-modal-overlay .ai-side-sub {
+  font-size: 9px !important;
+  letter-spacing: 1.6px !important;
+  opacity: .42 !important;
+}
+
+#ai-modal-overlay .ai-new-btn {
+  height: 38px !important;
+  margin: 16px 0 10px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, .22) !important;
+  background: linear-gradient(135deg, rgba(92, 140, 255, .95), rgba(126, 96, 255, .88)) !important;
+  color: #fff !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 12px 26px -14px rgba(80, 120, 255, .95), inset 0 1px 0 rgba(255, 255, 255, .35) !important;
+}
+
+#ai-modal-overlay .ai-new-btn:hover {
+  filter: brightness(1.06) !important;
+}
+
+#ai-modal-overlay .ai-side-search {
+  height: 34px !important;
+  border-radius: 11px !important;
+  background: rgba(255, 255, 255, .05) !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+}
+
+#ai-modal-overlay .ai-side-search input {
+  background: transparent !important;
+  color: #eef2f8 !important;
+  font-size: 12.5px !important;
+}
+
+#ai-modal-overlay .ai-side-label {
+  margin: 16px 6px 8px !important;
+  font-size: 10.5px !important;
+  letter-spacing: .8px !important;
+  opacity: .4 !important;
+}
+
+#ai-modal-overlay .ai-history-item {
+  border-radius: 11px !important;
+  padding: 9px 10px !important;
+  margin-bottom: 3px !important;
+  font-size: 12.5px !important;
+  color: rgba(240, 244, 252, .70) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: background .15s ease, border-color .15s ease, color .15s ease !important;
+}
+
+#ai-modal-overlay .ai-history-item:hover {
+  background: rgba(255, 255, 255, .06) !important;
+  border-color: rgba(255, 255, 255, .08) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-history-item.active {
+  background: rgba(120, 160, 255, .16) !important;
+  border-color: rgba(120, 160, 255, .34) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-side-setting {
+  border-radius: 11px !important;
+  font-size: 12.5px !important;
+  color: rgba(240, 244, 252, .70) !important;
+}
+
+#ai-modal-overlay .ai-side-setting:hover {
+  background: rgba(255, 255, 255, .07) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-side-foot,
+#ai-modal-overlay .ai-side-foot div {
+  font-size: 10.5px !important;
+  line-height: 1.6 !important;
+  opacity: .34 !important;
+}
+
+/* ---------- 顶部 ---------- */
+#ai-modal-overlay .ai-main {
+  background: transparent !important;
+}
+
+#ai-modal-overlay .ai-top {
+  height: 62px !important;
+  flex: 0 0 62px !important;
+  padding: 0 16px 0 24px !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .06) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+#ai-modal-overlay .ai-model-pill {
+  height: 32px !important;
+  padding: 0 13px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  color: rgba(244, 246, 250, .9) !important;
+  background: rgba(255, 255, 255, .06) !important;
+  border: 1px solid rgba(255, 255, 255, .10) !important;
+}
+
+#ai-modal-overlay .ai-icon-btn {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 11px !important;
+  color: rgba(240, 244, 250, .74) !important;
+  background: rgba(255, 255, 255, .045) !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+}
+
+#ai-modal-overlay .ai-icon-btn:hover {
+  background: rgba(255, 255, 255, .12) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-voice-select {
+  height: 32px !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+  background: rgba(255, 255, 255, .05) !important;
+  border: 1px solid rgba(255, 255, 255, .09) !important;
+  color: rgba(240, 244, 250, .82) !important;
+}
+
+/* ---------- 消息 ---------- */
+#ai-modal-overlay .ai-messages {
+  padding: 22px 0 8px !important;
+}
+
+#ai-modal-overlay .ai-msg {
+  max-width: 800px !important;
+  margin: 0 auto 20px !important;
+  padding: 0 28px !important;
+  gap: 12px !important;
+  box-sizing: border-box !important;
+}
+
+#ai-modal-overlay .ai-avatar {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  color: #fff !important;
+  background: linear-gradient(150deg, rgba(120, 160, 255, .55), rgba(150, 110, 255, .38)) !important;
+  border: 1px solid rgba(255, 255, 255, .18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45) !important;
+}
+
+#ai-modal-overlay .ai-msg.user .ai-bubble {
+  padding: 11px 15px !important;
+  border-radius: 18px 18px 6px 18px !important;
+  font-size: 14.5px !important;
+  line-height: 1.7 !important;
+  color: #f4f6fa !important;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .07)) !important;
+  border: 1px solid rgba(255, 255, 255, .15) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 12px 28px -20px rgba(0, 0, 0, .95) !important;
+}
+
+#ai-modal-overlay .ai-msg.assistant .ai-bubble {
+  padding: 2px 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  font-size: 14.5px !important;
+  line-height: 1.8 !important;
+  color: rgba(244, 246, 250, .94) !important;
+}
+
+#ai-modal-overlay .ai-msg.assistant .ai-bubble pre {
+  padding: 13px 15px !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, .05) !important;
+  border: 1px solid rgba(255, 255, 255, .09) !important;
+}
+
+#ai-modal-overlay .ai-msg.assistant .ai-bubble code {
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, .07) !important;
+}
+
+#ai-modal-overlay .ai-msg-time {
+  font-size: 10.5px !important;
+  opacity: .32 !important;
+}
+
+#ai-modal-overlay .ai-msg-act {
+  opacity: .38 !important;
+}
+
+#ai-modal-overlay .ai-msg:hover .ai-msg-act {
+  opacity: .72 !important;
+}
+
+/* ---------- 输入区 ---------- */
+#ai-modal-overlay .ai-composer {
+  width: 100% !important;
+  max-width: 856px !important;
+  margin: 0 auto !important;
+  padding: 6px 28px 16px !important;
+  box-sizing: border-box !important;
+  background: linear-gradient(180deg, transparent, rgba(10, 12, 18, .35)) !important;
+}
+
+#ai-modal-overlay .ai-quick-row {
+  gap: 6px !important;
+  margin-bottom: 9px !important;
+}
+
+#ai-modal-overlay .ai-chip {
+  height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  color: rgba(240, 244, 250, .62) !important;
+  background: rgba(255, 255, 255, .045) !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+  transition: background .15s ease, color .15s ease, border-color .15s ease !important;
+}
+
+#ai-modal-overlay .ai-chip:hover {
+  background: rgba(255, 255, 255, .1) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-input-box {
+  padding: 10px 10px 10px 12px !important;
+  border-radius: 22px !important;
+  background: rgba(255, 255, 255, .06) !important;
+  border: 1px solid rgba(255, 255, 255, .13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 20px 44px -30px rgba(0, 0, 0, .95) !important;
+  transition: border-color .18s ease, box-shadow .18s ease !important;
+}
+
+#ai-modal-overlay .ai-input-box:focus-within {
+  border-color: rgba(120, 160, 255, .55) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .24),
+    0 0 0 3px rgba(120, 160, 255, .13),
+    0 20px 44px -30px rgba(0, 0, 0, .95) !important;
+}
+
+#ai-modal-overlay .ai-textarea {
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  color: #f4f6fa !important;
+}
+
+#ai-modal-overlay .ai-textarea::placeholder {
+  color: rgba(240, 244, 250, .34) !important;
+}
+
+#ai-modal-overlay .ai-send-btn {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 13px !important;
+  border: 0 !important;
+  color: #fff !important;
+  background: linear-gradient(135deg, #5b8cff, #8a6bff) !important;
+  box-shadow: 0 12px 24px -12px rgba(90, 130, 255, .95), inset 0 1px 0 rgba(255, 255, 255, .3) !important;
+}
+
+#ai-modal-overlay .ai-send-btn:disabled {
+  opacity: .45 !important;
+  box-shadow: none !important;
+}
+
+#ai-modal-overlay .ai-mic-btn,
+#ai-modal-overlay .ai-util-btn {
+  border-radius: 10px !important;
+  color: rgba(240, 244, 250, .58) !important;
+}
+
+#ai-modal-overlay .ai-mic-btn:hover,
+#ai-modal-overlay .ai-util-btn:hover {
+  background: rgba(255, 255, 255, .08) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-footnote {
+  font-size: 10.5px !important;
+  opacity: .4 !important;
+  margin-top: 8px !important;
+}
+
+/* ---------- 欢迎页 ---------- */
+#ai-modal-overlay .ai-welcome {
+  max-width: 760px !important;
+  margin: 0 auto !important;
+  padding: 54px 28px 18px !important;
+}
+
+#ai-modal-overlay .ai-welcome-orb {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 22px !important;
+  color: #fff !important;
+  background: linear-gradient(150deg, rgba(120, 160, 255, .62), rgba(150, 110, 255, .4)) !important;
+  border: 1px solid rgba(255, 255, 255, .22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 18px 40px -18px rgba(90, 120, 255, .9) !important;
+}
+
+#ai-modal-overlay .ai-welcome-kicker {
+  font-size: 9.5px !important;
+  letter-spacing: 2px !important;
+  opacity: .42 !important;
+  margin-top: 16px !important;
+}
+
+#ai-modal-overlay .ai-welcome-title {
+  font-size: 26px !important;
+  font-weight: 650 !important;
+  letter-spacing: -.2px !important;
+  margin-top: 6px !important;
+}
+
+#ai-modal-overlay .ai-welcome-sub {
+  font-size: 13px !important;
+  opacity: .55 !important;
+  margin-top: 8px !important;
+  line-height: 1.7 !important;
+}
+
+#ai-modal-overlay .ai-suggest-grid {
+  gap: 10px !important;
+  margin-top: 26px !important;
+}
+
+#ai-modal-overlay .ai-suggest {
+  padding: 13px 14px !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, .05) !important;
+  border: 1px solid rgba(255, 255, 255, .1) !important;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease !important;
+}
+
+#ai-modal-overlay .ai-suggest:hover {
+  transform: translateY(-1px) !important;
+  background: rgba(120, 160, 255, .12) !important;
+  border-color: rgba(120, 160, 255, .34) !important;
+}
+
+#ai-modal-overlay .ai-suggest b {
+  font-size: 13px !important;
+}
+
+#ai-modal-overlay .ai-suggest em {
+  font-size: 11.5px !important;
+  opacity: .5 !important;
+}
+
+#ai-modal-overlay .ai-welcome-foot {
+  opacity: .34 !important;
+  font-size: 10.5px !important;
+  margin-top: 22px !important;
+}
+
+/* ---------- 只留对话：收掉模式切换 / Agent 工具 / 最小化 ---------- */
+#ai-modal-overlay #ai-mode-switch,
+#ai-modal-overlay #ai-preset-pill,
+#ai-modal-overlay #ai-agent-badge,
+#ai-modal-overlay #ai-agent-tools,
+#ai-modal-overlay #ai-minimize,
+#ai-modal-overlay #ai-quick-install {
+  display: none !important;
+}
+
+/* 最小化后的悬浮胶囊：不要了 */
+#ai-mini-pill {
+  display: none !important;
+}
+
+/* ---------- 联网开关 ---------- */
+#ai-modal-overlay .ai-web-toggle {
+  height: 28px !important;
+  padding: 0 12px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  color: rgba(240, 244, 250, .62) !important;
+  background: rgba(255, 255, 255, .045) !important;
+  border: 1px solid rgba(255, 255, 255, .08) !important;
+  transition: all .15s ease !important;
+}
+
+#ai-modal-overlay .ai-web-toggle:hover {
+  background: rgba(255, 255, 255, .1) !important;
+  color: #fff !important;
+}
+
+#ai-modal-overlay .ai-web-toggle.on {
+  color: #dbe7ff !important;
+  background: rgba(120, 160, 255, .2) !important;
+  border-color: rgba(120, 160, 255, .55) !important;
+  box-shadow: 0 0 0 3px rgba(120, 160, 255, .1) !important;
+}
+
+#ai-modal-overlay .ai-web-toggle .ai-web-dot {
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, .35) !important;
+}
+
+#ai-modal-overlay .ai-web-toggle.on .ai-web-dot {
+  background: #6fa8ff !important;
+  box-shadow: 0 0 8px rgba(111, 168, 255, .9) !important;
+}
+
+/* ---------- 语音通话状态条 ---------- */
+#ai-modal-overlay .ai-call-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 0 9px !important;
+  padding: 9px 12px !important;
+  border-radius: 12px !important;
+  font-size: 12.5px !important;
+  color: #dbe7ff !important;
+  background: rgba(120, 160, 255, .14) !important;
+  border: 1px solid rgba(120, 160, 255, .42) !important;
+}
+
+#ai-modal-overlay .ai-call-bar .ai-call-text {
+  flex: 1 !important;
+}
+
+#ai-modal-overlay .ai-call-bar .ai-call-stop {
+  height: 26px !important;
+  padding: 0 11px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  cursor: pointer !important;
+  color: #ffd9d9 !important;
+  background: rgba(255, 110, 110, .16) !important;
+  border: 1px solid rgba(255, 110, 110, .45) !important;
+}
+
+/* 面板上那层固定的顶部柔光也一并去掉，只留边框与阴影的质感 */
+#ai-modal-overlay .ai-shell::after {
+  display: none !important;
+}
+
+/* 通话状态条只在通话中显示，别让 flex 样式压过 hidden 属性 */
+#ai-modal-overlay .ai-call-bar[hidden] { display: none !important; }
+
+/* 顶栏两个胶囊别把字截一半 */
+#ai-modal-overlay .ai-model-pill {
+  max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#ai-modal-overlay #ai-voice-sel,
+#ai-modal-overlay .ai-voice-select {
+  max-width: 190px; text-overflow: ellipsis;
+}

@@ -176,6 +176,195 @@ function updateWorld(saveDir, patch) {
   return buildInfo(saveDir, data, true);
 }
 
+/* ---------------- 存档备份（完整目录副本，跨版本最稳） ---------------- */
+
+function backupRoot(gameDir, customDir) {
+  const custom = String(customDir || '').trim();
+  return custom ? path.resolve(custom) : path.join(gameDir, 'backups');
+}
+
+function stampNow() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+/** 递归复制目录（保留空目录） */
+function copyDirSync(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of fs.readdirSync(src)) {
+    const s = path.join(src, name);
+    const d = path.join(dest, name);
+    let st;
+    try { st = fs.statSync(s); } catch { continue; }
+    if (st.isDirectory()) copyDirSync(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+function dirSize(dir) {
+  let total = 0;
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    let st;
+    try { st = fs.statSync(full); } catch { continue; }
+    if (st.isDirectory()) total += dirSize(full);
+    else total += st.size;
+  }
+  return total;
+}
+
+/** 备份名为「存档名_YYYYMMDD-HHmmss」，这里拆回存档名 */
+function parseBackupName(name) {
+  const m = /^(.+)_(\d{8}-\d{6})$/.exec(name);
+  return m ? { saveName: m[1], stamp: m[2] } : { saveName: name, stamp: '' };
+}
+
+function listBackups(gameDir, backupDir) {
+  const root = backupRoot(gameDir, backupDir);
+  if (!fs.existsSync(root)) return { items: [] };
+  const items = [];
+  for (const name of fs.readdirSync(root)) {
+    const full = path.join(root, name);
+    let st;
+    try { st = fs.statSync(full); } catch { continue; }
+    if (!st.isDirectory()) continue;
+    const { saveName } = parseBackupName(name);
+    items.push({ file: name, saveName, size: dirSize(full), mtime: st.mtimeMs });
+  }
+  items.sort((a, b) => b.mtime - a.mtime);
+  return { items };
+}
+
+function createBackup(gameDir, saveName, backupDir) {
+  const safe = path.basename(String(saveName || ''));
+  const src = path.join(gameDir, 'saves', safe);
+  if (!safe || !fs.existsSync(src)) return { ok: false, error: '存档不存在' };
+  const name = `${safe}_${stampNow()}`;
+  copyDirSync(src, path.join(backupRoot(gameDir, backupDir), name));
+  return { ok: true, file: name, saveName: safe };
+}
+
+function restoreBackup(gameDir, backupName, backupDir) {
+  const name = path.basename(String(backupName || ''));
+  const src = path.join(backupRoot(gameDir, backupDir), name);
+  if (!name || !fs.existsSync(src)) return { ok: false, error: '备份不存在' };
+  const { saveName } = parseBackupName(name);
+  const savesRoot = path.join(gameDir, 'saves');
+  fs.mkdirSync(savesRoot, { recursive: true });
+  const target = path.join(savesRoot, saveName);
+  // 已存在同名世界不覆盖：先改名保留，恢复完再放回新内容，避免老存档丢失
+  if (fs.existsSync(target)) {
+    fs.renameSync(target, path.join(savesRoot, `${saveName}_before-restore-${stampNow()}`));
+  }
+  copyDirSync(src, target);
+  return { ok: true, saveName };
+}
+
+function deleteBackup(gameDir, backupName, backupDir) {
+  const name = path.basename(String(backupName || ''));
+  const full = path.join(backupRoot(gameDir, backupDir), name);
+  if (!name || !fs.existsSync(full)) return { ok: false, error: '备份不存在' };
+  fs.rmSync(full, { recursive: true, force: true });
+  return { ok: true };
+}
+
+/* ---------- 存档重命名 / 复制 / zip 导入导出 ---------- */
+
+/** 存档名只允许单层目录名，挡住 ../ 之类跑到 saves 外面去 */
+function safeSaveName(name) {
+  const n = String(name || '').trim();
+  if (!n || n === '.' || n === '..') throw new Error('存档名不能为空');
+  if (/[\\/:*?"<>|]/.test(n)) throw new Error('存档名不能包含 \\ / : * ? " < > |');
+  return n;
+}
+
+function uniqueName(savesRoot, base) {
+  let name = base;
+  let i = 2;
+  while (fs.existsSync(path.join(savesRoot, name))) {
+    name = `${base} (${i})`;
+    i += 1;
+  }
+  return name;
+}
+
+/** 重命名存档目录；不覆盖同名世界 */
+function renameWorld(gameDir, from, to) {
+  const src = path.join(gameDir, 'saves', safeSaveName(from));
+  const next = safeSaveName(to);
+  if (!fs.existsSync(src)) return { ok: false, error: '存档不存在' };
+  const target = path.join(gameDir, 'saves', next);
+  if (fs.existsSync(target)) return { ok: false, error: '已经有同名存档了' };
+  fs.renameSync(src, target);
+  return { ok: true, name: next };
+}
+
+/** 复制一份存档（用于试验性改动前留底） */
+function duplicateWorld(gameDir, from) {
+  const src = path.join(gameDir, 'saves', safeSaveName(from));
+  if (!fs.existsSync(src)) return { ok: false, error: '存档不存在' };
+  const savesRoot = path.join(gameDir, 'saves');
+  const name = uniqueName(savesRoot, `${safeSaveName(from)} 副本`);
+  copyDirSync(src, path.join(savesRoot, name));
+  return { ok: true, name };
+}
+
+/** 把单个存档打包成 zip（含 level.dat 与世界根目录，可直接给别人或重新导入） */
+async function exportWorldZip(gameDir, saveName, destFile) {
+  const { createZip, collectDir } = require('../util/zip');
+  const src = path.join(gameDir, 'saves', safeSaveName(saveName));
+  if (!fs.existsSync(src)) return { ok: false, error: '存档不存在' };
+  if (!destFile) throw new Error('没有指定导出文件');
+  const entries = [];
+  collectDir(src, src, entries);
+  // 统一放进以存档名命名的根目录，其他启动器导入时会得到一个整齐的世界文件夹
+  const rooted = entries.map((e) => ({ name: `${safeSaveName(saveName)}/${e.name}`, path: e.path }));
+  createZip(destFile, rooted);
+  return { ok: true, path: destFile, count: rooted.length };
+}
+
+/** 从 zip 导入世界：兼容「level.dat 在根」和「外面套一层文件夹」两种打包方式 */
+async function importWorldZip(gameDir, zipPath, wantName) {
+  const extract = require('extract-zip');
+  const os = require('os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-world-'));
+  try {
+    await extract(zipPath, { dir: tmp });
+    const candidate = (dir, depth) => {
+      if (fs.existsSync(path.join(dir, 'level.dat'))) return dir;
+      if (depth <= 0) return null;
+      let names = [];
+      try { names = fs.readdirSync(dir); } catch { return null; }
+      for (const n of names) {
+        const full = path.join(dir, n);
+        try { if (fs.statSync(full).isDirectory()) {
+          const hit = candidate(full, depth - 1);
+          if (hit) return hit;
+        } } catch { /* 跳过读不到的项 */ }
+      }
+      return null;
+    };
+    const root = candidate(tmp, 2);
+    if (!root) return { ok: false, error: '这个 zip 里没有找到 level.dat，不像是世界存档' };
+
+    let base = String(wantName || '').trim();
+    if (!base) {
+      base = path.basename(String(zipPath)).replace(/\.zip$/i, '');
+      // 包内自带一层文件夹时优先用它当名字
+      if (root !== tmp) base = path.basename(root);
+    }
+    base = base.replace(/[\\/:*?"<>|]/g, '_') || '导入的世界';
+    const savesRoot = path.join(gameDir, 'saves');
+    fs.mkdirSync(savesRoot, { recursive: true });
+    const name = uniqueName(savesRoot, base);
+    copyDirSync(root, path.join(savesRoot, name));
+    return { ok: true, name };
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* 临时目录清不掉也不影响结果 */ }
+  }
+}
+
 module.exports = {
   GAMEMODES,
   DIFFICULTIES,
@@ -183,4 +372,12 @@ module.exports = {
   listWorlds,
   worldInfo,
   updateWorld,
+  listBackups,
+  createBackup,
+  restoreBackup,
+  deleteBackup,
+  renameWorld,
+  duplicateWorld,
+  exportWorldZip,
+  importWorldZip,
 };

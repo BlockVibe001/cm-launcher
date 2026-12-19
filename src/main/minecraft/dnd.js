@@ -3,8 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const config = require('../config');
 const logger = require('../logger');
+const downloads = require('../system/downloads');
 const instances = require('./instances');
 const modrinth = require('./modrinth');
+const modloaders = require('./modloaders');
+const launcher = require('./launch');
 const { openZip } = require('../util/zipread');
 
 const KINDS = {
@@ -179,7 +182,8 @@ function extractWorld(zipPath, savesDir) {
     const rel = prefix ? f.name.slice(prefix.length) : f.name;
     if (!rel) continue;
     const dest = path.resolve(path.join(target, rel));
-    if (!dest.startsWith(base)) continue;   // 路径穿越保护
+    const inside = path.relative(base, dest);
+    if (!inside || inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) continue;   // 路径穿越保护
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, z.read(f.name));
     count++;
@@ -224,7 +228,8 @@ function installCurseModpack(zipPath, gameRoot) {
     const m = /^(?:overrides|client-overrides)\/(.+)$/.exec(e.name);
     if (!m || !m[1]) continue;
     const dest = path.resolve(path.join(gameDir, m[1]));
-    if (!dest.startsWith(path.resolve(gameDir))) continue;
+    const inside = path.relative(path.resolve(gameDir), dest);
+    if (!inside || inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, z.read(e.name));
     overrides++;
@@ -300,7 +305,18 @@ async function importItems(items, opts, send) {
         const isMrpack = ext === '.mrpack'
           || (ext === '.zip' && /modrinth\.index\.json/i.test(String(it.detail)));
         if (isMrpack) {
-          const info = await modrinth.installMrpack({ localPath: it.path }, gameRoot, send);
+          const info = await downloads.track(
+            `安装整合包 ${path.basename(it.path)}`,
+            'modpack',
+            (onProgress) => modrinth.installMrpack({ localPath: it.path }, gameRoot, send, onProgress),
+          );
+          // 自动安装整合包声明的加载器；失败也保留已导入内容，并在结果里说明
+          const loader = await modloaders.installForPack(
+            info,
+            (p) => send('modloader:progress', p),
+            () => launcher.prepare(info.versionId, info.gameDir, send),
+          );
+          if (loader.versionId) info.versionId = loader.versionId;
           const instanceId = `mp-${Date.now()}-${results.length}`;
           instances.saveInstance(instanceId, {
             name: info.name,
@@ -310,7 +326,15 @@ async function importItems(items, opts, send) {
             loaderVersion: info.loaderVersion,
             icon: '🗃️',
           });
-          results.push({ name: label, kind, ok: true, message: `已安装为新实例「${info.name}」`, instanceId });
+          results.push({
+            name: label,
+            kind,
+            ok: true,
+            message: loader.error
+              ? `已安装为新实例「${info.name}」，但加载器自动安装失败：${loader.error}，请到实例详情手动安装`
+              : `已安装为新实例「${info.name}」`,
+            instanceId,
+          });
         } else {
           const info = installCurseModpack(it.path, gameRoot);
           const instanceId = `cf-${Date.now()}-${results.length}`;

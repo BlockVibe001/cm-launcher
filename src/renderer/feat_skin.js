@@ -18,6 +18,10 @@
 (function () {
   'use strict';
 
+  // 本地高清皮肤 / 披风库依赖 Tauri 后端的 hd:* 命令。
+  // Electron 下没有这些命令，直接不挂载该区块，避免出现点了就报错的按钮。
+  if (!window.__invoke) return;
+
   /* ---------- i18n 文案（中文优先，en 补充） ---------- */
   const ZH = {
     fx_hd_title: '本地 HD 皮肤 / 披风库',

@@ -115,6 +115,8 @@ function pingOnce(host, port) {
     sock.setTimeout(TIMEOUT);
     sock.on('timeout', () => finish({ online: false, error: '连接超时' }));
     sock.on('error', (e) => finish({ online: false, error: e.code === 'ECONNREFUSED' ? '连接被拒绝' : (e.code || e.message) }));
+    // 对端连上后直接 FIN（不发状态响应）时也要收尾，否则 Promise 永远悬空
+    sock.on('close', () => finish({ online: false, error: '连接已关闭' }));
 
     sock.on('connect', () => {
       sock.write(handshakePacket(host, port));

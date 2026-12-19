@@ -35,13 +35,16 @@ function javaRandom(seed) {
  *   Random(该值).nextInt(10) === 0
  */
 function isSlimeChunk(worldSeed, x, z) {
-  const bx = BigInt.asIntN(64, BigInt(x));
-  const bz = BigInt.asIntN(64, BigInt(z));
-  const mixed = BigInt.asIntN(64, BigInt(worldSeed))
-    + bx * bx * 4987142n
-    + bx * 5947611n
-    + bz * bz * 4392871n
-    + bz * 389711n;
+  // 原版公式里 x/z 相关项是 Java int 运算（32 位溢出），远处坐标必须按 int 截断
+  const i32 = (v) => BigInt.asIntN(32, v);
+  const bx = i32(BigInt(x));
+  const bz = i32(BigInt(z));
+  const a = i32(i32(bx * bx) * 4987142n);
+  const b = i32(bx * 5947611n);
+  const c = i32(i32(bz * bz) * 4392871n);
+  const d = i32(bz * 389711n);
+  const sum = i32(i32(i32(a + b) + c) + d);
+  const mixed = BigInt.asIntN(64, BigInt(worldSeed) + sum);
   const seed = BigInt.asIntN(64, mixed ^ 987234911n);
   return javaRandom(seed).nextInt(10) === 0;
 }

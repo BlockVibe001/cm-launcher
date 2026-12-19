@@ -24,3 +24,30 @@ scripts/_*
 
 # 本地备份文件（不提交）
 *.bak
+
+# 版本化打包输出与大体积安装载荷（安装包走 GitHub Release 附件，不入 Git）
+release-*/
+release-build/
+release-final/
+release-installer/
+release-new/
+installer/payload*.zip
+*.blockmap
+
+# 宣传/验收截图与临时调试脚本
+promo/
+/_*.js
+/_*.mjs
+/_*.png
+/_*.jpg
+/_*.log
+/_*.json
+/tmp-*
+
+# 大体积本地模型/运行时与构建二进制（随安装包分发，不入 Git）
+resources/asr-model/
+resources/asr-whisper/
+resources/tts-model/
+resources/tools/runtime/
+*.onnx
+*.apk

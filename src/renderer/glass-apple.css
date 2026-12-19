@@ -1,0 +1,201 @@
+/* ==========================================================================
+   完全体 苹果 Liquid Glass · 强度可调
+   --------------------------------------------------------------------------
+   theme-apple.css 里已经有一套苹果玻璃（读 --lg-dark-a / --lg-sheen-a 等变量）。
+   本文件不改写它的结构，只做两件事：
+     1. 把这套变量的取值重新挂到设置页「液态玻璃 · 强度」滑杆（--g，0–1）上
+     2. 补上苹果玻璃必须有、原来缺的部分：镜面棱边、顶部掠光、更深的柔投影、更强的背景柔化
+   0%   = 塑料板，几乎无模糊、无棱边反光，最省性能
+   100% = 最厚的玻璃，模糊最深、棱边最亮、投影最深
+   全程静态高光，没有任何跟随鼠标的光斑。
+   ========================================================================== */
+
+html body[data-material] {
+  /* 玻璃本体浓度：直接复用 styles.css 按「强度 + 材质下限」算好的 --panel-a，
+     不再另造 0.92-g*0.5（那套会让越透明越实）。透明档再乘 --lkg-a-mul 压薄。 */
+  --lkg-a: calc(var(--panel-a, 0.5) * var(--lkg-a-mul, 1));
+  /* 棱边（1px 描边）亮度 */
+  --lkg-edge: calc(0.06 + var(--g) * 0.32);
+  /* 顶部掠光强度 */
+  --lkg-glow: calc(0.03 + var(--g) * 0.16);
+  /* 接回 theme-apple.css 的变量，让它的配方跟着滑杆走 */
+  --lg-dark-a: var(--lkg-a);
+  --lg-sheen-a: var(--lkg-glow);
+}
+
+/* 透明（苹果 Clear）档：底色再薄一点、模糊更克制，背景轮廓能透出来；
+   亚克力靠更强模糊 + 颗粒，不透明档由 --panel-a 自然回到近实心。 */
+html body[data-material="clear"] { --lkg-a-mul: 0.82; }
+html body[data-material="acrylic"] { --lkg-a-mul: 1; }
+html body[data-material="solid"] { --lkg-a-mul: 1; }
+
+/* 真·清玻璃终裁（深色 / OLED）：
+   旧曲线在 74% 时仍有约 29% 灰底 + 15px 模糊，看起来是磨砂。
+   这里把底色整体乘薄、模糊压到 1.5–6px，让背景轮廓清楚透过来；
+   轮廓与“玻璃断面”改由本文件后面的 1px 亮边、顶部掠光和内高光勾勒。
+   顶栏 / 侧栏 / 卡片 / hero / AI 主面板都消费 --panel-a 与 --glass-blur，故一处生效全局统一。 */
+html body:not([data-mode="light"])[data-material="clear"],
+html body:not([data-mode="light"])[data-material="custom"] {
+  --clear-floor: 0.02;
+  --panel-a: calc(var(--clear-floor) + pow(1 - var(--g, 0.74), 1.5) * (1 - var(--clear-floor)));
+  --lkg-a-mul: calc(1 - var(--g, 0.74) * 0.18);
+  --glass-blur: calc(1.5px + pow(1 - var(--g, 0.74), 1.2) * 6px);
+  --glass-sat: 128%;
+}
+
+/* ---------- 1. 主玻璃面：雾面 + 强柔化 + 棱边 + 深投影 ---------- */
+html body:not([data-mode="light"])[data-material] :is(.glass, .panel, .panel-strong, .glass-strong,
+  .card, .modal, .stat-card, .sv-card, .dl-row, .inst-card, .widget, .quick-card,
+  .acc-card, .cat-bar, .preset-card, .ver-card, .ver-cell) {
+  background-image:
+    var(--lg-grain-image, none),
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lkg-glow)) 0%, rgba(255, 255, 255, 0) 44%),
+    linear-gradient(158deg,
+      rgba(66, 74, 96, var(--lkg-a)) 0%,
+      rgba(30, 35, 48, var(--lkg-a)) 50%,
+      rgba(52, 60, 78, var(--lkg-a)) 100%) !important;
+  background-size: var(--lg-grain-size, auto), auto, 100% 100% !important;
+  background-repeat: repeat, no-repeat, no-repeat !important;
+  background-blend-mode: var(--lg-grain-blend, normal), normal, normal !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  border-color: rgba(255, 255, 255, var(--lkg-edge)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.10 + var(--g) * 0.40)),
+    inset 0 -1px 0 rgba(255, 255, 255, calc(0.02 + var(--g) * 0.10)),
+    inset 0 0 0 1px rgba(255, 255, 255, calc(0.01 + var(--g) * 0.03)),
+    0 30px 72px -28px rgba(0, 0, 0, calc(0.40 + (1 - var(--g)) * 0.22)) !important;
+}
+
+/* 悬停：玻璃被托起，棱边更亮 */
+html body[data-material] :is(.card, .sv-card, .inst-card, .widget, .quick-card, .ver-card):hover {
+  border-color: rgba(255, 255, 255, calc(var(--lkg-edge) + 0.12)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.20 + var(--g) * 0.34)),
+    inset 0 -1px 0 rgba(255, 255, 255, calc(0.05 + var(--g) * 0.10)),
+    0 34px 84px -26px rgba(0, 0, 0, calc(0.46 + (1 - var(--g)) * 0.20)) !important;
+}
+
+/* 顶部那条 1px 镜面线：做出玻璃断面的亮沿 */
+html body[data-material] :is(.glass, .panel, .card, .sv-card, .dl-row, .inst-card, .stat-card)::before {
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(255, 255, 255, calc(0.10 + var(--g) * 0.30)) 22%,
+    rgba(255, 255, 255, calc(0.16 + var(--g) * 0.44)) 50%,
+    rgba(255, 255, 255, calc(0.10 + var(--g) * 0.30)) 78%,
+    transparent 100%) !important;
+  height: 1px;
+}
+
+/* ---------- 2. 顶栏与侧栏 ---------- */
+html body[data-material] .topbar,
+html body[data-material] .sidenav {
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur, 18px) * 0.9)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  backdrop-filter: blur(calc(var(--glass-blur, 18px) * 0.9)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  border-color: rgba(255, 255, 255, calc(var(--lkg-edge) * 0.8)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.11 + var(--g) * 0.28)),
+    0 18px 50px -30px rgba(0, 0, 0, 0.8) !important;
+}
+
+/* ---------- 3. 控件：搜索框、用户胶囊、按钮 ---------- */
+html body[data-material] .topbar-search,
+html body[data-material] .user-chip {
+  -webkit-backdrop-filter: blur(calc(8px + var(--g) * 16px)) saturate(calc(120% + var(--g) * 60%)) !important;
+  backdrop-filter: blur(calc(8px + var(--g) * 16px)) saturate(calc(120% + var(--g) * 60%)) !important;
+  border-color: rgba(255, 255, 255, calc(0.06 + var(--g) * 0.14)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(0.05 + var(--g) * 0.12)) !important;
+}
+
+html body[data-material] .btn {
+  border-color: rgba(255, 255, 255, calc(0.07 + var(--g) * 0.13)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.07 + var(--g) * 0.15)),
+    0 8px 20px -14px rgba(0, 0, 0, 0.65) !important;
+}
+
+/* ---------- 4. 星云 AI 面板 / 装模组弹窗：同一份强度 ---------- */
+html body[data-material] #ai-modal-overlay .ai-shell,
+html body[data-material] #aimod-overlay .aimod-shell {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lkg-glow)) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(180deg,
+      rgba(40, 44, 57, var(--lkg-a)) 0%,
+      rgba(16, 18, 24, var(--lkg-a)) 100%) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur, 18px) * 1.05)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  backdrop-filter: blur(calc(var(--glass-blur, 18px) * 1.05)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  border: 1px solid rgba(255, 255, 255, var(--lkg-edge)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.16 + var(--g) * 0.32)),
+    inset 0 -1px 0 rgba(255, 255, 255, calc(0.04 + var(--g) * 0.10)),
+    0 44px 110px -34px rgba(0, 0, 0, 0.72) !important;
+}
+
+/* ---------- 5. 浅色模式：白玻璃，系数同样跟强度 ---------- */
+html body[data-mode="light"][data-material] :is(.glass, .panel, .panel-strong,
+  .glass-strong, .card, .cat-bar, .stat-card, .sv-card, .inst-card,
+  .widget, .quick-card, .acc-card, .modal) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, calc(var(--lkg-glow) * 2.6)) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(158deg,
+      rgba(255, 255, 255, calc(0.52 + (1 - var(--g)) * 0.34)) 0%,
+      rgba(243, 246, 252, calc(0.56 + (1 - var(--g)) * 0.32)) 52%,
+      rgba(252, 253, 255, calc(0.52 + (1 - var(--g)) * 0.34)) 100%) !important;
+  border-color: rgba(0, 0, 0, calc(0.05 + (1 - var(--g)) * 0.05)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.04),
+    0 30px 72px -30px rgba(20, 24, 40, calc(0.18 + var(--g) * 0.16)) !important;
+}
+
+/* ---------- 6. 棱边线：压过旧主题的细边，让玻璃断面真的亮起来 ---------- */
+html body:not([data-mode="light"])[data-material] :is(.glass.glass, .panel.panel,
+  .panel-strong.panel-strong, .card.card, .inst-card.inst-card, .sv-card.sv-card,
+  .widget.widget, .quick-card.quick-card, .theme-card.theme-card, .ver-card.ver-card,
+  .ver-cell.ver-cell, .stat-card.stat-card, .modal.modal) {
+  border-color: rgba(255, 255, 255, var(--lkg-edge)) !important;
+}
+
+/* ---------- 0. 关键：入场动画不要留下合成层 ----------
+   页面入场动画（iosPageIn / iosBlockIn）用 transform + opacity，配合 fill:both 和 will-change，
+   会把整页提升成独立合成层；此时卡片的 backdrop-filter 只能采样“页面内部”，
+   采不到背后的壁纸，表现就是玻璃糊不出来、只剩一层半透明色。
+   改成 fill:backwards 并关掉 will-change：动画照样播，播完元素回到默认态，不再占合成层。 */
+.page {
+  animation-fill-mode: backwards !important;
+  will-change: auto !important;
+}
+.page > * {
+  animation-fill-mode: backwards !important;
+  will-change: auto !important;
+}
+
+/* ---------- 7. 首页欢迎卡：从「CSS 画的日落」改成真正的玻璃卡 ----------
+   原来 .hero 用几层渐变画了一张日落山，整块不透明，跟“液态玻璃”不是一回事。
+   现在主体换成玻璃（受强度控制），只留一层很淡的橙紫光晕当品牌记号。 */
+html body:not([data-mode="light"])[data-material] .hero {
+  background-image:
+    linear-gradient(90deg,
+      rgba(7, 9, 17, calc(0.05 + var(--g, 0.74) * 0.30)) 0%,
+      rgba(7, 9, 17, calc(0.02 + var(--g, 0.74) * 0.10)) 42%,
+      transparent 64%),
+    linear-gradient(0deg,
+      rgba(7, 9, 17, calc(0.05 + var(--g, 0.74) * 0.26)) 0%,
+      transparent 55%),
+    radial-gradient(ellipse 50% 60% at 72% 22%,
+      rgba(251, 146, 60, calc(0.06 + (1 - var(--g)) * 0.20)), transparent 62%),
+    radial-gradient(ellipse 72% 56% at 42% 0%,
+      rgba(124, 58, 237, calc(0.06 + (1 - var(--g)) * 0.22)), transparent 66%),
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lkg-glow)) 0%, rgba(255, 255, 255, 0) 46%),
+    linear-gradient(158deg,
+      rgba(66, 74, 96, var(--lkg-a)) 0%,
+      rgba(28, 32, 44, var(--lkg-a)) 50%,
+      rgba(50, 58, 76, var(--lkg-a)) 100%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 140%)) brightness(calc(1 + var(--g, 0.7) * 0.06)) !important;
+  border-color: rgba(255, 255, 255, var(--lkg-edge)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, calc(0.10 + var(--g) * 0.40)),
+    inset 0 -1px 0 rgba(255, 255, 255, calc(0.02 + var(--g) * 0.10)),
+    0 34px 80px -30px rgba(0, 0, 0, calc(0.42 + (1 - var(--g)) * 0.22)) !important;
+}

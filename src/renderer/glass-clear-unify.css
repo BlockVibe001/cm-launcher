@@ -1,0 +1,84 @@
+/* ==========================================================================
+   glass-clear-unify.css — 清透玻璃 · 导航与分段控件统一终裁
+   --------------------------------------------------------------------------
+   问题：顶栏 / 侧栏 / 搜索框 / 分段开关各自写死了较深的黑底或灰白实底，
+   在 clear（真透明）材质 + 74% 强度下仍显得“发黑、发灰、磨砂”。
+   本文件最后加载，只做一件事：把这些导航级表面的底色压薄、把分段滑块
+   换成和侧栏滑动块同一杯的轻玻璃。主内容卡片仍由 glass-apple.css 负责。
+   仅作用于深色的 clear / custom 材质；浅色、亚克力、不透明档保持原样。
+   ========================================================================== */
+
+html body:not([data-mode="light"])[data-material="clear"],
+html body:not([data-mode="light"])[data-material="custom"] {
+  /* 导航表面浓度：强度越高（--g 越大）底色越薄 */
+  --nav-top-a: calc(0.15 + (1 - var(--g, 0.74)) * 0.22);
+  --nav-side-a: calc(0.13 + (1 - var(--g, 0.74)) * 0.20);
+  --nav-edge: rgba(255, 255, 255, calc(0.05 + var(--g, 0.74) * 0.10));
+}
+
+/* ---------- 顶栏：去掉 .55 死黑，只留一层薄玻璃 + 顶部掠光 ---------- */
+html body:not([data-mode="light"])[data-material="clear"] .topbar,
+html body:not([data-mode="light"])[data-material="custom"] .topbar {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 42%),
+    linear-gradient(180deg,
+      rgba(12, 16, 26, var(--nav-top-a)) 0%,
+      rgba(10, 13, 22, calc(var(--nav-top-a) * 0.72)) 100%) !important;
+  border-bottom-color: var(--nav-edge) !important;
+}
+
+/* ---------- 侧栏：去掉 .44 黑底和 40px 重磨砂，壁纸能透出来 ---------- */
+html body:not([data-mode="light"])[data-material="clear"] .sidenav,
+html body:not([data-mode="light"])[data-material="custom"] .sidenav {
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 38%),
+    linear-gradient(180deg,
+      rgba(11, 15, 24, var(--nav-side-a)) 0%,
+      rgba(9, 12, 20, calc(var(--nav-side-a) * 0.7)) 100%) !important;
+  border-right-color: var(--nav-edge) !important;
+}
+
+/* ---------- 顶栏搜索框：更轻的玻璃填充 + 一圈发丝亮边 ---------- */
+html body:not([data-mode="light"])[data-material="clear"] .topbar-search,
+html body:not([data-mode="light"])[data-material="custom"] .topbar-search {
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+}
+
+/* ---------- 通用分段控件（Java/基岩版、小组件/列表 等） ----------
+   轨道：极淡的玻璃凹槽；未选中按钮透明；
+   选中：iOS 清玻璃滑块（不再是灰白实底或深蓝灰块）。 */
+html body:not([data-mode="light"])[data-material="clear"] .seg-group,
+html body:not([data-mode="light"])[data-material="custom"] .seg-group {
+  background: rgba(255, 255, 255, 0.07) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 2px rgba(0, 0, 0, 0.16) !important;
+}
+
+html body:not([data-mode="light"])[data-material="clear"] .seg,
+html body:not([data-mode="light"])[data-material="custom"] .seg {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html body:not([data-mode="light"])[data-material="clear"] .seg:hover,
+html body:not([data-mode="light"])[data-material="custom"] .seg:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+
+html body:not([data-mode="light"])[data-material="clear"] .seg.active,
+html body:not([data-mode="light"])[data-material="custom"] .seg.active {
+  color: #fff !important;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(255, 255, 255, 0.14) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 8px 18px -12px rgba(0, 0, 0, 0.75) !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+}

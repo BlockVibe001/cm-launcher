@@ -1,0 +1,326 @@
+/* 启动动画层：盖在整个应用上方，播完淡出移除 */
+/* ============================================================
+   星云启动层视觉 v2：深空星云 + 旋转光环 + 玻璃加载面板
+   只负责观感；阶段/互动逻辑在 splash-layer.js，勿删其钩子类名
+   ============================================================ */
+.nebula-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+  overflow: hidden;
+  background:
+    radial-gradient(1200px 820px at 74% 12%, rgba(99, 102, 241, .30), transparent 62%),
+    radial-gradient(900px 720px at 14% 84%, rgba(34, 211, 238, .16), transparent 60%),
+    radial-gradient(760px 760px at 50% 52%, rgba(139, 92, 246, .20), transparent 66%),
+    linear-gradient(158deg, #04060f 0%, #0a1026 47%, #150b30 100%);
+  color: var(--ns-fg, #eaf1ff);
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity .45s ease, transform .45s cubic-bezier(.25, .8, .25, 1), filter .45s ease;
+}
+.nebula-splash.ns-leave {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(1.045);
+  filter: blur(10px);
+}
+
+/* ---- 星云背景：星点 + 漂移极光 + 暗角 ---- */
+.ns-cosmos { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.ns-cosmos-stars {
+  position: absolute; inset: -10%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255,255,255,.90), transparent 60%),
+    radial-gradient(1.2px 1.2px at 32% 68%, rgba(190,214,255,.80), transparent 60%),
+    radial-gradient(1.7px 1.7px at 52% 16%, rgba(255,255,255,.75), transparent 60%),
+    radial-gradient(1.1px 1.1px at 68% 42%, rgba(196,181,253,.85), transparent 60%),
+    radial-gradient(1.4px 1.4px at 84% 72%, rgba(255,255,255,.70), transparent 60%),
+    radial-gradient(1.2px 1.2px at 8% 82%, rgba(165,243,252,.80), transparent 60%),
+    radial-gradient(1.6px 1.6px at 92% 14%, rgba(255,255,255,.80), transparent 60%),
+    radial-gradient(1.1px 1.1px at 44% 88%, rgba(255,255,255,.60), transparent 60%),
+    radial-gradient(1.3px 1.3px at 60% 78%, rgba(221,214,254,.7), transparent 60%),
+    radial-gradient(1.2px 1.2px at 24% 44%, rgba(255,255,255,.55), transparent 60%);
+  background-size: 720px 720px;
+  opacity: .72;
+  animation: ns-star-drift 70s linear infinite;
+}
+@keyframes ns-star-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-360px, -240px, 0); } }
+.ns-aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(92px);
+  mix-blend-mode: screen;
+  opacity: .52;
+  will-change: transform;
+}
+.ns-aurora-1 {
+  width: 46vmax; height: 46vmax; left: -13vmax; top: -15vmax;
+  background: radial-gradient(circle, rgba(59,130,246,.55), transparent 65%);
+  animation: ns-aurora-a 17s ease-in-out infinite alternate;
+}
+.ns-aurora-2 {
+  width: 43vmax; height: 43vmax; right: -15vmax; top: 6vmax;
+  background: radial-gradient(circle, rgba(139,92,246,.52), transparent 65%);
+  animation: ns-aurora-b 20s ease-in-out infinite alternate;
+}
+.ns-aurora-3 {
+  width: 40vmax; height: 40vmax; left: 27%; bottom: -21vmax;
+  background: radial-gradient(circle, rgba(34,211,238,.34), transparent 65%);
+  animation: ns-aurora-c 23s ease-in-out infinite alternate;
+}
+@keyframes ns-aurora-a { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(6vmax,5vmax,0) scale(1.12); } }
+@keyframes ns-aurora-b { from { transform: translate3d(0,0,0) scale(1.05); } to { transform: translate3d(-5vmax,7vmax,0) scale(.94); } }
+@keyframes ns-aurora-c { from { transform: translate3d(0,0,0) scale(.96); } to { transform: translate3d(4vmax,-6vmax,0) scale(1.1); } }
+.ns-cosmos-vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(125% 95% at 50% 42%, transparent 54%, rgba(2,4,12,.58) 100%);
+}
+
+/* ---- 中央星云球 + 旋转光环 ---- */
+.ns-art {
+  width: min(34vmin, 300px);
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ns-pop .9s cubic-bezier(.2,.9,.25,1) both;
+}
+.ns-art video, .ns-art img { width: 100%; height: 100%; object-fit: contain; border-radius: 12px; }
+.ns-orb {
+  position: relative;
+  width: 58%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 27%, #f0f9ff 0%, #93c5fd 16%, #3b82f6 45%, #1e3a8a 70%, #0a1024 100%);
+  box-shadow:
+    0 0 46px rgba(59, 130, 246, .60),
+    0 0 124px rgba(124, 58, 237, .38),
+    inset -20px -28px 60px rgba(3, 7, 18, .72),
+    inset 12px 16px 42px rgba(255, 255, 255, .20);
+  animation: ns-breathe 3.2s ease-in-out infinite;
+}
+.ns-orb::before {
+  content: "";
+  position: absolute;
+  inset: -34%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    transparent 0deg, transparent 196deg,
+    rgba(125, 211, 252, .18) 246deg,
+    rgba(167, 139, 250, .90) 298deg,
+    rgba(34, 211, 238, .55) 330deg,
+    transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  animation: ns-spin 5.5s linear infinite;
+  filter: drop-shadow(0 0 8px rgba(125, 211, 252, .55));
+}
+.ns-orb::after {
+  content: "";
+  position: absolute;
+  left: 20%;
+  top: 13%;
+  width: 52%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255,255,255,.75), rgba(255,255,255,0) 70%);
+  filter: blur(2px);
+  transform: rotate(-18deg);
+}
+@keyframes ns-spin { to { transform: rotate(360deg); } }
+@keyframes ns-breathe {
+  0%, 100% { transform: scale(.94); }
+  50% { transform: scale(1.035); }
+}
+@keyframes ns-pop {
+  from { opacity: 0; transform: scale(.82); filter: blur(10px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* ---- 标题 / 副标题 / 流光进度 ---- */
+.ns-title {
+  font-size: clamp(26px, 3.6vmin, 38px);
+  font-weight: 700;
+  letter-spacing: .30em;
+  text-indent: .30em;
+  line-height: 1.1;
+  background: linear-gradient(180deg, #ffffff 0%, #d7e4ff 48%, #9db4ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 26px rgba(99, 102, 241, .50));
+  animation: ns-rise .8s cubic-bezier(.2, .8, .25, 1) both .05s;
+}
+.ns-sub {
+  position: relative;
+  z-index: 2;
+  margin-top: -4px;
+  font-size: 12px;
+  letter-spacing: .46em;
+  text-indent: .46em;
+  color: rgba(196, 210, 255, .60);
+  animation: ns-rise .8s cubic-bezier(.2, .8, .25, 1) both .15s;
+}
+@keyframes ns-rise {
+  from { opacity: 0; transform: translateY(16px); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.ns-progress {
+  position: relative;
+  z-index: 2;
+  width: min(260px, 52vw);
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, .10);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .40);
+  animation: ns-rise .8s cubic-bezier(.2, .8, .25, 1) both .25s;
+}
+.ns-progress i {
+  display: block;
+  height: 100%;
+  width: 42%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, #60a5fa, #a78bfa, #22d3ee, transparent);
+  box-shadow: 0 0 12px rgba(99, 102, 241, .80);
+  animation: ns-load 1.35s cubic-bezier(.45, 0, .35, 1) infinite;
+}
+@keyframes ns-load {
+  0% { transform: translateX(-130%); }
+  100% { transform: translateX(340%); }
+}
+
+/* ---- 阶段玻璃面板 ---- */
+.ns-stages {
+  min-width: 272px;
+  max-width: 80vw;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255,255,255,.085), rgba(255,255,255,.03));
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  animation: ns-rise .8s cubic-bezier(.2, .8, .25, 1) both .32s;
+}
+.ns-stages:empty {
+  display: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ns-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: rgba(180, 194, 225, .62); }
+.ns-row .ns-dot { width: 14px; text-align: center; }
+.ns-row.ns-done { color: #eaf1ff; }
+.ns-row.ns-done .ns-dot { color: #34d399; text-shadow: 0 0 10px rgba(52, 211, 153, .70); }
+.ns-row.ns-active { color: #dbe7ff; }
+.ns-row.ns-active .ns-dot { color: #7dd3fc; text-shadow: 0 0 10px rgba(125, 211, 252, .80); }
+
+.ns-hint {
+  position: absolute;
+  bottom: 22px;
+  z-index: 2;
+  font-size: 11.5px;
+  letter-spacing: .14em;
+  color: rgba(170, 184, 220, .42);
+}
+.ns-art, .ns-title, .ns-stages { position: relative; z-index: 3; }
+.ns-layers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ns-layer { -webkit-user-select: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ns-cosmos-stars, .ns-aurora, .ns-orb, .ns-orb::before,
+  .ns-title, .ns-sub, .ns-progress, .ns-progress i, .ns-stages, .ns-art { animation: none !important; }
+  .ns-title, .ns-sub, .ns-progress, .ns-stages, .ns-art { opacity: 1 !important; transform: none !important; filter: none !important; }
+  .nebula-splash { transition: none; }
+}
+
+/* ---- scene.json 白名单互动效果 ---- */
+.ns-art { will-change: transform, filter, opacity; transition: transform .18s ease-out, filter .35s ease, opacity .35s ease; }
+.ns-art.ns-art-media { filter: drop-shadow(0 18px 40px rgba(0,0,0,.45)); }
+.ns-grabbing { cursor: grabbing; }
+.ns-burst {
+  position: absolute; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--ns-accent, #58a6ff); pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(88,166,255,.35), 0 0 26px var(--ns-accent, #58a6ff);
+  animation: ns-burst .68s cubic-bezier(.2,.8,.3,1) forwards;
+}
+@keyframes ns-burst {
+  0% { transform: translate(-50%,-50%) scale(.3); opacity: 1; }
+  100% { transform: translate(-50%,-50%) scale(9); opacity: 0; }
+}
+.ns-ripple {
+  position: absolute; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--ns-accent, #58a6ff); pointer-events: none;
+  animation: ns-ripple .66s ease-out forwards;
+}
+@keyframes ns-ripple {
+  0% { transform: scale(.4); opacity: .9; }
+  100% { transform: scale(7); opacity: 0; }
+}
+.nebula-splash.ns-shake { animation: ns-shake .5s ease-in-out; }
+@keyframes ns-shake {
+  0%,100% { transform: translate(0,0); }
+  20% { transform: translate(-8px,4px); }
+  40% { transform: translate(7px,-5px); }
+  60% { transform: translate(-4px,-3px); }
+  80% { transform: translate(3px,4px); }
+}
+.ns-art.ns-glow { filter: drop-shadow(0 0 34px var(--ns-accent, #58a6ff)); }
+.ns-art.ns-breath { animation: ns-breath 1.3s ease-in-out; }
+@keyframes ns-breath { 50% { transform: scale(1.08); } }
+.ns-art.ns-reveal { animation: ns-reveal .65s ease-out; }
+@keyframes ns-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.ns-art.ns-blur-in, .ns-title.ns-blur-in { animation: ns-blur-in .6s ease-out; }
+@keyframes ns-blur-in { from { filter: blur(12px); opacity: .3; } to { filter: blur(0); opacity: 1; } }
+.ns-art.ns-fade-in, .ns-title.ns-fade-in { animation: ns-fade-in .6s ease-out; }
+@keyframes ns-fade-in { from { opacity: .2; } to { opacity: 1; } }
+.ns-art.ns-slide-in, .ns-title.ns-slide-in { animation: ns-slide-in .6s cubic-bezier(.2,.8,.3,1); }
+@keyframes ns-slide-in { from { transform: translateY(18px); opacity: .2; } to { transform: translateY(0); opacity: 1; } }
+.nebula-splash.ns-rgb .ns-art { animation: ns-rgb .7s steps(2, end); }
+@keyframes ns-rgb {
+  0%,100% { text-shadow: none; filter: none; }
+  25% { filter: drop-shadow(-4px 0 rgba(255,0,80,.5)) drop-shadow(4px 0 rgba(0,180,255,.5)); }
+  50% { filter: drop-shadow(4px 0 rgba(255,0,80,.5)) drop-shadow(-4px 0 rgba(0,180,255,.5)); }
+  75% { filter: drop-shadow(-2px 0 rgba(255,0,80,.5)) drop-shadow(2px 0 rgba(0,180,255,.5)); }
+}
+.nebula-splash.ns-hyperspace .ns-art { animation: ns-hyperspace 1s cubic-bezier(.3,.0,.2,1); }
+@keyframes ns-hyperspace {
+  0% { transform: scale(1); filter: blur(0); opacity: 1; }
+  45% { transform: scale(2.6) rotate(8deg); filter: blur(6px); opacity: .55; }
+  100% { transform: scale(1) rotate(0); filter: blur(0); opacity: 1; }
+}
+.nebula-splash.ns-rainbow { animation: ns-rainbow 1.5s linear; }
+@keyframes ns-rainbow { 50% { filter: hue-rotate(180deg) saturate(1.5); } }
+.ns-stages.ns-progress-pulse { animation: ns-progress-pulse .9s ease; }
+@keyframes ns-progress-pulse { 50% { filter: drop-shadow(0 0 10px var(--ns-accent, #58a6ff)); } }
+.ns-particles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ns-particles i { position: absolute; top: -10%; display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--ns-fg, #e6edf3); animation: ns-fall linear infinite; }
+.ns-p-starfield i { background: var(--ns-accent, #58a6ff); box-shadow: 0 0 6px var(--ns-accent, #58a6ff); animation-name: ns-twinkle; }
+.ns-p-snow i { width: 4px; height: 4px; background: #fff; opacity: .8; }
+.ns-p-rain i { width: 1px; height: 14px; border-radius: 1px; background: rgba(160,210,255,.7); animation-name: ns-rainfall; }
+.ns-p-nebula i { width: 34px; height: 34px; background: radial-gradient(circle, rgba(88,166,255,.28), transparent 70%); filter: blur(6px); animation-name: ns-drift; }
+@keyframes ns-fall { from { transform: translateY(-10vh); } to { transform: translateY(115vh); } }
+@keyframes ns-rainfall { from { transform: translateY(-10vh); } to { transform: translateY(115vh); } }
+@keyframes ns-twinkle { 0%,100% { opacity: .25; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes ns-drift { from { transform: translateY(110vh) translateX(0); } to { transform: translateY(-15vh) translateX(30px); } }
+.ns-matrix { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: .55; }
+.ns-matrix span { position: absolute; top: -40%; color: #54ff9f; font-family: ui-monospace, Consolas, monospace; font-size: 15px; line-height: 1.1; writing-mode: vertical-rl; text-shadow: 0 0 8px rgba(84,255,159,.65); animation: ns-matrix 2s linear infinite; }
+@keyframes ns-matrix { from { transform: translateY(-10%); } to { transform: translateY(120%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ns-burst, .ns-ripple, .ns-particles i, .ns-matrix span, .ns-art, .nebula-splash { animation: none !important; }
+  .ns-particles, .ns-matrix { display: none; }
+}

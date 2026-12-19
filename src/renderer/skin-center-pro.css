@@ -1,0 +1,453 @@
+/* ==========================================================================
+   皮肤中心 · Pro 皮肤（苹果液态玻璃风）
+   --------------------------------------------------------------------------
+   本文件在 glass-apple.css / island-apple.css 之后加载，优先级最高。
+   只重写「皮肤中心」这一页的外观：预览舞台、分段控件、卡片图库、工具条。
+   不改任何 id 与事件绑定，渲染逻辑仍在 app.js 的 renderSkins。
+   玻璃的浓度跟设置页「液态玻璃强度」变量 --g 走，0% 偏实心、100% 最通透。
+   ========================================================================== */
+
+/* ---------- 页面底色：顶部一层冷光，让玻璃有东西可折射 ---------- */
+.skin-center { position: relative; }
+.skin-center::before {
+  content: "";
+  position: absolute;
+  left: -24px; right: -24px; top: -30px;
+  height: 360px;
+  background:
+    radial-gradient(52% 90% at 50% 0%, rgba(96, 156, 255, calc(0.10 + var(--g, 0.7) * 0.14)), transparent 72%),
+    radial-gradient(30% 70% at 82% 6%, rgba(150, 120, 255, calc(0.05 + var(--g, 0.7) * 0.08)), transparent 74%);
+  pointer-events: none;
+  z-index: 0;
+}
+.skin-center > * { position: relative; z-index: 1; }
+
+.skin-center .page-title { letter-spacing: -0.02em; }
+.skin-center .page-sub { color: rgba(232, 240, 252, 0.55); }
+
+/* ---------- 布局骨架 ---------- */
+.skin-center .skin-hero {
+  grid-template-columns: 322px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.skin-center .skin-hero-right { gap: 18px; }
+.skin-center .skin-split { gap: 18px; margin-top: 18px; }
+.skin-center .skin-full { margin-top: 18px; }
+
+.skin-center .skin-panel {
+  padding: 18px 20px 20px;
+  border-radius: 24px !important;
+}
+
+.skin-center .skin-panel-head { margin-bottom: 12px; }
+.skin-center .skin-hint { color: rgba(232, 240, 252, 0.5) !important; font-size: 12px !important; }
+
+/* ---------- 预览面板：一块真正的玻璃台面 ---------- */
+.skin-center .skin-preview-panel {
+  position: relative;
+  padding: 22px 18px 18px;
+  border-radius: 28px !important;
+  background:
+    radial-gradient(120% 78% at 50% -6%, rgba(126, 178, 255, 0.20), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.028) 46%, rgba(255, 255, 255, 0.05) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow:
+    0 30px 70px -34px rgba(0, 0, 0, 0.75),
+    0 2px 10px -4px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+  -webkit-backdrop-filter: blur(calc(10px + var(--g, 0.7) * 30px)) saturate(180%) brightness(1.04) !important;
+  backdrop-filter: blur(calc(10px + var(--g, 0.7) * 30px)) saturate(180%) brightness(1.04) !important;
+  overflow: hidden;
+}
+
+/* 台面底光：皮肤站在一片柔光上 */
+.skin-center .skin-preview-panel::after {
+  content: "";
+  position: absolute;
+  left: 12%; right: 12%; bottom: 96px;
+  height: 120px;
+  background: radial-gradient(ellipse at 50% 100%, rgba(126, 178, 255, 0.22), transparent 68%);
+  filter: blur(10px);
+  pointer-events: none;
+}
+
+.skin-center .skin-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  z-index: 1;
+}
+
+.skin-center .skin-avatar-group {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 20px;
+  padding-bottom: 14px;
+}
+
+.skin-center .skin-slot { display: flex; flex-direction: column; align-items: center; }
+
+.skin-center .skin-head-canvas {
+  width: 86px !important;
+  height: 86px !important;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  background: rgba(10, 16, 26, 0.28) !important;
+  box-shadow:
+    0 14px 26px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+.skin-center .skin-body-canvas {
+  width: 122px !important;
+  height: 244px !important;
+  filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.42));
+}
+
+.skin-center #skin-3d {
+  width: 142px !important;
+  height: 228px !important;
+  filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.45));
+}
+
+.skin-center .skin-slot-label {
+  margin-top: 10px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(232, 240, 252, 0.46);
+}
+
+/* 3D 模式：隐藏头像，只留模型并放大居中 */
+.skin-center .skin-stage[data-view="3d"] .skin-slot-head { display: none; }
+.skin-center .skin-stage[data-view="3d"] .skin-avatar-group { gap: 0; }
+.skin-center .skin-stage[data-view="3d"] #skin-3d {
+  width: 172px !important;
+  height: 276px !important;
+}
+
+/* ---------- iOS 风格分段控件（2D / 3D） ---------- */
+.skin-center .skin-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.skin-center .skin-seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(232, 240, 252, 0.62);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  padding: 6px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.skin-center .skin-seg-btn:hover { color: rgba(240, 246, 255, 0.9); }
+
+.skin-center .skin-seg-btn.is-on {
+  background: rgba(255, 255, 255, 0.94);
+  color: #0a1016;
+  box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- 身份区 ---------- */
+.skin-center .skin-id {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  z-index: 1;
+}
+
+.skin-center .skin-id-name {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: #f2f6ff;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.3);
+}
+
+.skin-center .skin-id-tag {
+  font-size: 11px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  color: rgba(232, 240, 252, 0.72);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.skin-center .skin-src-line {
+  margin-top: 12px;
+  min-height: 16px;
+  font-size: 11.5px;
+  text-align: center;
+  color: rgba(232, 240, 252, 0.48);
+  position: relative;
+  z-index: 1;
+}
+
+.skin-center .skin-reset {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(240, 246, 255, 0.86);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+  position: relative;
+  z-index: 1;
+}
+.skin-center .skin-reset:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
+
+/* ---------- 按钮 / 输入框统一成胶囊 ---------- */
+.skin-center .btn { border-radius: 999px !important; }
+.skin-center .btn.primary {
+  background: linear-gradient(180deg, #63adff 0%, #2f78ea 100%) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #fff !important;
+  box-shadow:
+    0 10px 22px -10px rgba(47, 120, 234, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+.skin-center .btn.primary:hover { filter: brightness(1.06); }
+.skin-center .btn:not(.primary) {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+.skin-center .btn:not(.primary):hover { background: rgba(255, 255, 255, 0.12) !important; }
+
+.skin-center .input,
+.skin-center select.input {
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #eaf1fb;
+}
+.skin-center .input:focus,
+.skin-center select.input:focus {
+  border-color: rgba(120, 176, 255, 0.65) !important;
+  box-shadow: 0 0 0 3px rgba(96, 156, 255, 0.18) !important;
+}
+
+.skin-center select.skin-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cfd9e8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
+  background-size: 12px 12px !important;
+}
+
+/* ---------- 材质库工具条：一条玻璃工具条 ---------- */
+.skin-center .skin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  margin: 2px 0 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.skin-center .skin-pager { display: flex; gap: 6px; }
+
+.skin-center .skin-page-btn {
+  appearance: none;
+  padding: 7px 15px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(240, 246, 255, 0.84);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.skin-center .skin-page-btn:hover { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.24); }
+
+/* ---------- 分类切换：接成分段控件 ---------- */
+.skin-center .skin-lib-tabs {
+  gap: 2px !important;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.skin-center .skin-lib-tabs .btn {
+  min-width: 60px !important;
+  padding: 5px 15px !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  color: rgba(232, 240, 252, 0.62) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.skin-center .skin-lib-tabs .btn.primary {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #0a1016 !important;
+  box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* ---------- 图库卡片：大缩略图 + 名字 + 胶囊按钮 ---------- */
+.skin-center .skin-grid {
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)) !important;
+  gap: 14px !important;
+}
+
+.skin-center .skin-cell {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+  padding: 10px 10px 12px !important;
+  border-radius: 20px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.022) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    0 14px 30px -22px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+  overflow: hidden !important;
+}
+
+.skin-center .skin-cell:hover {
+  transform: translateY(-3px);
+  border-color: rgba(126, 180, 255, 0.5) !important;
+  box-shadow:
+    0 24px 44px -22px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(126, 180, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+
+.skin-center .skin-thumb {
+  width: 100% !important;
+  height: 124px !important;
+  flex: none !important;
+  padding: 8px !important;
+  border-radius: 14px !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(120% 92% at 50% 0%, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.015) 66%),
+    rgba(8, 12, 20, 0.32) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.skin-center .skin-thumb img {
+  width: auto !important;
+  height: auto !important;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.42));
+}
+
+.skin-center .skin-meta { flex: none !important; margin-top: 10px; min-width: 0; }
+.skin-center .skin-title { font-size: 12.5px !important; font-weight: 650 !important; color: #eef4ff; }
+.skin-center .skin-sub { font-size: 11px !important; margin-top: 3px !important; color: rgba(232, 240, 252, 0.48) !important; }
+
+.skin-center .skin-acts {
+  flex-direction: row !important;
+  gap: 7px !important;
+  margin-top: 10px !important;
+}
+.skin-center .skin-acts .btn {
+  flex: 1 1 0 !important;
+  justify-content: center !important;
+  padding: 6px 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 999px !important;
+}
+
+/* 材质库卡片：原先是 grid 两栏，这里统一成纵向图库卡 */
+.skin-center #skin-lib .lib-cell {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-areas: none !important;
+  gap: 0 !important;
+  padding: 10px 10px 12px !important;
+  min-height: 0 !important;
+}
+.skin-center #skin-lib .lib-cell .skin-thumb {
+  grid-area: auto !important;
+  align-self: stretch !important;
+  width: 100% !important;
+  height: 124px !important;
+}
+.skin-center #skin-lib .lib-cell .skin-meta { grid-area: auto !important; }
+.skin-center #skin-lib .lib-cell .skin-acts { grid-area: auto !important; }
+.skin-center #skin-lib .lib-cell .skin-acts .btn {
+  flex: 1 1 0 !important;
+  padding: 6px 8px !important;
+  font-size: 11.5px !important;
+}
+
+/* ---------- 空状态 ---------- */
+.skin-center .skin-grid > .hint-text {
+  grid-column: 1 / -1;
+  padding: 34px 14px;
+  text-align: center;
+  border: 1px dashed rgba(255, 255, 255, 0.13);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.028);
+  color: rgba(232, 240, 252, 0.45) !important;
+}
+
+/* 披风区的两个全宽按钮 */
+.skin-center #cape-pick,
+.skin-center #cape-open-closet { border-radius: 999px !important; }
+
+/* ---------- 滚动条跟皮肤中心一致（细、暗） ---------- */
+.skin-center ::-webkit-scrollbar { width: 8px; height: 8px; }
+.skin-center ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+.skin-center ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1080px) {
+  .skin-center .skin-hero { grid-template-columns: 292px minmax(0, 1fr); }
+  .skin-center .skin-grid { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)) !important; }
+}
+
+@media (max-width: 860px) {
+  .skin-center .skin-hero,
+  .skin-center .skin-split { grid-template-columns: 1fr !important; }
+  .skin-center .skin-body-canvas { width: 120px !important; height: 240px !important; }
+}

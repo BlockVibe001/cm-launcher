@@ -59,7 +59,11 @@ function setDownloadMode(mode) {
 }
 
 function info() {
+  // 首次打开时带的地址：渲染层启动时取一次，取完清掉，避免重复导航
+  const url = pendingUrl;
+  pendingUrl = '';
   return {
+    url,
     bookmarks: bookmarks(),
     downloadMode: downloadMode(),
     modes: MODES,
@@ -206,9 +210,41 @@ function trackDownload(item) {
 
 /* ---------- 窗口 ---------- */
 
-/** 页面里 target=_blank / window.open 一律收成新标签，不弹系统浏览器 */
+/** 网页视图的 webContents：前进/后退/刷新都通过它操作（见 historyState） */
+let guest = null;
+
+// 自己维护一份导航栈：Electron 33 里 webview 元素和 webContents.navigationHistory
+// 对 webview guest 都拿不到可靠的历史（跨域后 canGoBack 恒为 false），
+// 干脆按 did-navigate 事件记账，后退时直接 loadURL 回去。
+let histStack = [];
+let histIndex = -1;
+let histPending = '';
+
+function resetHistory() {
+  histStack = [];
+  histIndex = -1;
+  histPending = '';
+}
+
+function recordNav(url) {
+  if (!url) return;
+  // 自己触发的后退/前进：回到的那一条已经在栈里，不要重复压栈
+  if (histPending && url === histPending) {
+    histPending = '';
+    return;
+  }
+  histPending = '';
+  if (histIndex >= 0 && histStack[histIndex] === url) return;
+  histStack = histStack.slice(0, histIndex + 1);
+  histStack.push(url);
+  histIndex = histStack.length - 1;
+}
+
 app.on('web-contents-created', (_e, wc) => {
   if (wc.getType() !== 'webview') return;
+  guest = wc;
+  resetHistory();
+  wc.on('destroyed', () => { if (guest === wc) { guest = null; resetHistory(); } });
   wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) send('bw:newTab', url);
     return { action: 'deny' };
@@ -216,7 +252,45 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-navigate', (e, url) => {
     if (!/^https?:/i.test(url)) e.preventDefault();
   });
+  const push = () => { if (isOpen()) send('bw:state', historyState()); };
+  wc.on('did-navigate', (_e, url) => { recordNav(url); push(); });
+  // 同页锚点/前端路由：只替换当前条，不新增历史
+  wc.on('did-navigate-in-page', (_e, url) => {
+    if (histIndex >= 0) histStack[histIndex] = url;
+    push();
+  });
+  wc.on('did-start-loading', push);
+  wc.on('did-stop-loading', push);
+  wc.on('page-title-updated', push);
 });
+
+/** 地址栏 / 前进后退按钮需要的状态 */
+function historyState() {
+  const wc = guest && !guest.isDestroyed() ? guest : null;
+  if (!wc) return { url: '', canBack: false, canForward: false, loading: false, title: '' };
+  return {
+    url: wc.getURL(),
+    canBack: histIndex > 0,
+    canForward: histIndex >= 0 && histIndex < histStack.length - 1,
+    loading: wc.isLoading(),
+    title: wc.getTitle(),
+  };
+}
+
+function historyAction(action) {
+  const wc = guest && !guest.isDestroyed() ? guest : null;
+  if (!wc) return false;
+  if (action === 'back' || action === 'forward') {
+    const next = action === 'back' ? histIndex - 1 : histIndex + 1;
+    if (next < 0 || next >= histStack.length) return false;
+    histIndex = next;
+    histPending = histStack[next];
+    wc.loadURL(histPending);
+  } else if (action === 'reload') wc.reload();
+  else if (action === 'stop') wc.stop();
+  else return false;
+  return true;
+}
 
 /** 窗口底色跟着主题走，避免浅色模式下先黑一下 */
 function bgColor() {
@@ -229,15 +303,23 @@ function isOpen() {
   return !!(win && !win.isDestroyed());
 }
 
+/** 首次打开时先存起来：渲染层的导航监听还没注册好，直接 send 会丢 */
+let pendingUrl = '';
+
 function open(url) {
+  const u = String(url || '').trim();
+  // 浏览器只认 http(s)：其它协议（file:、javascript:、ms-*:、自定义协议）
+  // 一律不导航，避免页面脚本借浏览器窗口拉起本地程序
+  if (u && !/^https?:/i.test(u)) return false;
   if (isOpen()) {
     if (win.isMinimized()) win.restore();
     win.focus();
-    if (url) send('bw:navigate', url);
+    if (u) send('bw:navigate', u);
     return true;
   }
 
   attachDownloads();
+  pendingUrl = u;
   win = new BrowserWindow({
     width: 980,
     height: 660,
@@ -245,7 +327,7 @@ function open(url) {
     minHeight: 440,
     backgroundColor: bgColor(),
     frame: false,
-    title: 'CM 浏览器',
+    title: '星云浏览器',
     webPreferences: {
       preload: path.join(__dirname, '..', 'browser-preload.js'),
       contextIsolation: true,
@@ -255,6 +337,23 @@ function open(url) {
     },
   });
   win.setMenuBarVisibility(false);
+  // 固定窗口名，避免网页自己的 title 把任务栏悬停名改成「CM 浏览器」之类的旧名字
+  win.setTitle('星云浏览器');
+  win.on('page-title-updated', (e) => { e.preventDefault(); });
+  // page-title-updated 是 webContents 的事件，BrowserWindow 上挂不到；
+  // 两边都拦一层，网页标题永远改不掉任务栏里的「星云浏览器」。
+  win.webContents.on('page-title-updated', (e) => {
+    e.preventDefault();
+    if (!win.isDestroyed()) win.setTitle('星云浏览器');
+  });
+  // 浏览器窗口自身也不允许弹新窗口（页面里的 window.open 由下面的 webview 拦截）
+  win.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:/i.test(target)) send('bw:navigate', target);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, target) => {
+    if (!/^https?:/i.test(target)) e.preventDefault();
+  });
   // 网页视图强制走持久化分区，并且不许它有 node 能力
   win.webContents.on('will-attach-webview', (_e, prefs) => {
     delete prefs.preload;
@@ -262,8 +361,7 @@ function open(url) {
     prefs.contextIsolation = true;
     prefs.partition = PARTITION;
   });
-  win.on('closed', () => { win = null; });
-  win.webContents.once('did-finish-load', () => { if (url) send('bw:navigate', url); });
+  win.on('closed', () => { win = null; pendingUrl = ''; });
   win.loadFile(path.join(__dirname, '..', '..', 'renderer', 'browser.html'));
   return true;
 }
@@ -297,4 +395,6 @@ module.exports = {
   close,
   isOpen,
   windowAction,
+  historyState,
+  historyAction,
 };

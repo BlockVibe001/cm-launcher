@@ -192,6 +192,7 @@ function fromSponge(root) {
   const idxToName = [];
   for (const [nm, idxNode] of Object.entries(palNode)) idxToName[Number(idxNode.v)] = nm;
   const dataNode = isV3 ? holder.Data : holder.BlockData;
+  if (!dataNode || !dataNode.v) throw new Error('schem 缺少方块数据（Data / BlockData）');
   const varints = readVarints(dataNode.v, W * H * L + 8);
 
   const blocks = new Int32Array(W * H * L);

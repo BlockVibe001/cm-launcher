@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { createZip, collectDir } = require('../util/zip');
 const instances = require('./instances');
+const config = require('../config');
 
 const UA = 'BlockVibeLauncher/1.0.0 (minecraft launcher)';
 
@@ -21,7 +22,7 @@ async function exportModpack(instanceId, outPath) {
   if (!inst) throw new Error('实例不存在');
   if (!inst.versionId) throw new Error('该实例未选择游戏版本，无法导出');
 
-  const gameDir = inst.gameDir;
+  const gameDir = inst.gameDir || config.get('gameDir');
   const modsDir = path.join(gameDir, 'mods');
   const files = [];
   const overrides = [];

@@ -5,6 +5,50 @@
 (function () {
   'use strict';
 
+  // 崩溃归因依赖 Tauri 后端的 crash:list / crash:analyze 命令。
+  // Electron 下没有这些命令，不注入入口，也不暴露 autoCrashAnalyze（调用方会自行跳过）。
+  if (!window.__invoke) return;
+
+  /* ---------- 离线已知问题库 ---------- */
+  var KNOWN_ISSUES = [
+    {
+      pattern: /java\.lang\.OutOfMemoryError|GC overhead limit exceeded/i,
+      kind: 'memory',
+      summary: '内存不足导致崩溃',
+      suggestions: ['在设置里调大 JVM 最大内存（建议 4G-8G）', '关闭其他占内存的程序后重试', '尝试用安全模式启动（禁用所有 mod）']
+    },
+    {
+      pattern: /java\.lang\.ClassNotFoundException|NoClassDefFoundError|UnsupportedClassVersionError/i,
+      kind: 'java',
+      summary: 'Java 版本或类加载问题',
+      suggestions: ['确认使用的 Java 版本与游戏版本匹配（1.17+ 需要 Java 17）', '在设置里检查 Java 路径配置', '尝试重新安装对应版本的 Java']
+    },
+    {
+      pattern: /Failed to download|Connection refused|UnknownHostException|SocketTimeoutException/i,
+      kind: 'dependency',
+      summary: '网络下载失败',
+      suggestions: ['检查网络连接是否正常', '尝试切换下载源（设置页 → 镜像健康）', '开 Watt Toolkit 或代理后重试']
+    },
+    {
+      pattern: /mod.*crashed|crash.*mod|Mixin.*apply|Fabric.*loader|Forge.*mod/i,
+      kind: 'mod',
+      summary: '模组冲突或不兼容',
+      suggestions: ['尝试用安全模式启动（禁用所有 mod）', '检查最近安装的 mod 是否与游戏版本匹配', '禁用可疑 mod 后逐个排查']
+    },
+    {
+      pattern: /shader|optifine|iris| Sodium.*error/i,
+      kind: 'mod',
+      summary: '光影或优化 mod 冲突',
+      suggestions: ['禁用光影或优化 mod 后重试', '确认 Iris/Sodium 版本与游戏版本匹配', '尝试更新到最新版本']
+    },
+    {
+      pattern: /GLFW|OpenGL|显卡|gpu|driver/i,
+      kind: 'mod',
+      summary: '显卡驱动或 OpenGL 问题',
+      suggestions: ['更新显卡驱动到最新版本', '在游戏设置里降低画质/关闭光影', '尝试用安全模式启动']
+    }
+  ];
+
   /* ---------- i18n 文案 ---------- */
   var ZH = {
     'crash.auto': '🔍 分析崩溃原因',
@@ -107,12 +151,24 @@
       '<div class="modal">' +
       '<div class="modal-title">' + t('crash.title') + (fileName ? ' · ' + escapeHtml(fileName) : '') + '</div>' +
       bodyHtml +
-      '<div class="modal-actions"><button class="btn primary" id="fx-close">' + t('crash.close') + '</button></div>' +
+      '<div class="modal-actions">' +
+        '<button class="btn" id="fx-safe-mode" style="margin-right:8px">🛡 安全模式重试</button>' +
+        '<button class="btn primary" id="fx-close">' + t('crash.close') + '</button>' +
+      '</div>' +
       '</div>';
     document.body.appendChild(mask);
     var close = function () { if (mask.parentNode) mask.parentNode.removeChild(mask); };
     mask.querySelector('#fx-close').onclick = close;
     mask.onclick = function (e) { if (e.target === mask) close(); };
+    // 安全模式重试：关闭弹窗后触发首页安全模式按钮
+    var safeBtn = mask.querySelector('#fx-safe-mode');
+    if (safeBtn) {
+      safeBtn.onclick = function () {
+        close();
+        var btn = document.getElementById('home-safe');
+        if (btn) btn.click();
+      };
+    }
     var toggle = mask.querySelector('#fx-detail-toggle');
     if (toggle) {
       toggle.onclick = function () {
@@ -129,6 +185,16 @@
     var loading = showLoading();
     window.api.crashAnalyze(gameDir, rel).then(function (res) {
       loading.remove();
+      // 用离线已知问题库补充建议
+      if (res.ok !== false && res.detail) {
+        for (var i = 0; i < KNOWN_ISSUES.length; i++) {
+          if (KNOWN_ISSUES[i].pattern.test(res.detail)) {
+            res.kind = KNOWN_ISSUES[i].kind;
+            res.suggestions = KNOWN_ISSUES[i].suggestions;
+            break;
+          }
+        }
+      }
       showResult(res, label);
     }).catch(function (e) {
       loading.remove();
@@ -150,6 +216,8 @@
       showResult({ ok: false, kind: 'none', summary: String((e && e.message) || e) }, 'latest.log');
     });
   }
+
+  window.autoCrashAnalyze = autoAnalyze;
 
   /* ---------- 包装全局 loadLogsTab：注入工具条 + 每行分析按钮 ---------- */
   function inject(inst, gameDir, body) {

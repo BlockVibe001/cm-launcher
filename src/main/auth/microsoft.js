@@ -1,15 +1,70 @@
 // 微软设备码登录（Device Code Flow）
-// 使用开源启动器圈共用的公共客户端 ID，无需注册、无需审核
+// 使用星云启动器自己的 Microsoft Entra 应用（公共客户端，无需 client secret）。
+// 不要复用其他启动器的 client_id：授权页会显示别人的应用名，也可能被对方撤销。
 
-const CLIENT_ID = '6a3728d6-27a3-4180-99bb-479895b8f88e';
+const CLIENT_ID = 'e8e8a826-7d4b-4abc-a8a8-57850f9c5bfd';
 const SCOPE = 'XboxLive.signin offline_access';
+const AUTH_TIMEOUT_MS = 20000;
 
-async function postForm(url, params) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(params),
-  });
+/**
+ * 认证请求必须带超时。没有超时时，Node fetch 在部分网络/代理下会一直挂着，
+ * 玩家看到的就是「启动一直转圈，半小时也不报错」。
+ */
+function timeoutSignal(ms) {
+  try {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      return AbortSignal.timeout(ms);
+    }
+  } catch {}
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new Error('请求超时')), ms);
+  if (timer.unref) timer.unref();
+  return ctl.signal;
+}
+
+/**
+ * 认证请求统一走这里：Node 自带 fetch 失败时，改用 Electron 的 Chromium 网络栈重试。
+ * 国内网络/代理环境下，Node fetch 访问 Xbox 域名偶尔会直接 fetch failed，
+ * 但 Chromium 栈通常能正常走系统代理。
+ */
+async function doFetch(url, options = {}) {
+  const opts = Object.assign({}, options);
+  if (!opts.signal) opts.signal = timeoutSignal(AUTH_TIMEOUT_MS);
+  try {
+    return await fetch(url, opts);
+  } catch (e) {
+    if (e && e.name === 'TypeError' && String(e.message || '').includes('fetch failed')) {
+      const { net } = require('electron');
+      // 第一次失败可能已经耗掉一部分时间，Chromium 重试要重新给完整超时
+      if (net && typeof net.fetch === 'function') return net.fetch(url, { ...opts, signal: timeoutSignal(AUTH_TIMEOUT_MS) });
+    }
+    throw e;
+  }
+}
+
+function friendlyNetError(label, e) {
+  if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+    return new Error(`${label}超时（20 秒没有响应），请检查网络或系统代理`);
+  }
+  const cause = e && e.cause && (e.cause.code || e.cause.message);
+  const msg = String((e && e.message) || e || '');
+  if (/timeout|timed out|ETIMEDOUT/i.test(msg) || /timeout|timed out/i.test(String(cause || ''))) {
+    return new Error(`${label}超时，请检查网络或系统代理`);
+  }
+  return new Error(`${label}网络请求失败${cause ? `（${cause}）` : ''}`);
+}
+
+async function postForm(url, params, label = '请求') {
+  let res;
+  try {
+    res = await doFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(params),
+    });
+  } catch (e) {
+    throw friendlyNetError(label, e);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // 把 OAuth 错误码单独挂在 err.code 上：响应里 error_description 是一句英文说明，
@@ -22,12 +77,17 @@ async function postForm(url, params) {
   return data;
 }
 
-async function postJson(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body),
-  });
+async function postJson(url, body, label = '请求') {
+  let res;
+  try {
+    res = await doFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw friendlyNetError(label, e);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.errorMessage || data.message || `请求失败 HTTP ${res.status}`);
@@ -43,7 +103,7 @@ async function getDeviceCode() {
   const data = await postForm('https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode', {
     client_id: CLIENT_ID,
     scope: SCOPE,
-  });
+  }, '获取微软设备码');
   if (!data.device_code || !data.user_code) {
     throw new Error('获取设备码失败');
   }
@@ -63,7 +123,7 @@ async function pollForToken(deviceCode, interval, onStatus) {
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
         client_id: CLIENT_ID,
         device_code: deviceCode,
-      });
+      }, '换取微软登录令牌');
       if (data.access_token) return data;
       // 没拿到 access_token 但没报错，继续轮询
     } catch (e) {
@@ -96,7 +156,7 @@ async function pollForToken(deviceCode, interval, onStatus) {
 }
 
 /** ③④⑤⑥：msToken → XBL → XSTS → Minecraft，并查询角色资料 */
-async function msTokenToMinecraftAccount(ms) {
+async function msTokenToMinecraftAccount(ms, prevRefreshToken = '') {
   // ③ Xbox Live
   const xbl = await postJson('https://user.auth.xboxlive.com/user/authenticate', {
     Properties: {
@@ -106,7 +166,7 @@ async function msTokenToMinecraftAccount(ms) {
     },
     RelyingParty: 'http://auth.xboxlive.com',
     TokenType: 'JWT',
-  });
+  }, 'Xbox Live 认证');
   if (!xbl.Token) throw new Error('Xbox Live 认证失败');
   const uhs = xbl.DisplayClaims.xui[0].uhs;
   const xuid = xbl.DisplayClaims.xui[0].xid || '';
@@ -119,7 +179,7 @@ async function msTokenToMinecraftAccount(ms) {
     },
     RelyingParty: 'rp://api.minecraftservices.com/',
     TokenType: 'JWT',
-  });
+  }, 'Xbox XSTS 授权');
 
   if (xsts.XErr) {
     const messages = {
@@ -136,13 +196,18 @@ async function msTokenToMinecraftAccount(ms) {
   // ⑤ Minecraft 登录
   const mc = await postJson('https://api.minecraftservices.com/authentication/login_with_xbox', {
     identityToken: `XBL3.0 x=${uhs};${xsts.Token}`,
-  });
+  }, 'Minecraft 服务登录');
   if (!mc.access_token) throw new Error('Minecraft 服务登录失败');
 
   // ⑥ 角色资料（同时判断是否拥有游戏）
-  const profileRes = await fetch('https://api.minecraftservices.com/minecraft/profile', {
-    headers: { Authorization: `Bearer ${mc.access_token}` },
-  });
+  let profileRes;
+  try {
+    profileRes = await doFetch('https://api.minecraftservices.com/minecraft/profile', {
+      headers: { Authorization: `Bearer ${mc.access_token}` },
+    });
+  } catch (e) {
+    throw friendlyNetError('获取 Minecraft 角色资料', e);
+  }
   if (profileRes.status === 403 || profileRes.status === 404) {
     throw new Error('该账号未购买 Minecraft，无法正版登录');
   }
@@ -155,7 +220,7 @@ async function msTokenToMinecraftAccount(ms) {
     uuid: profile.id,
     accessToken: mc.access_token,
     expiresAt: Date.now() + (mc.expires_in || 86400) * 1000,
-    msRefreshToken: ms.refresh_token,
+    msRefreshToken: ms.refresh_token || prevRefreshToken,
     xuid,
   };
 }
@@ -204,7 +269,7 @@ async function refresh(account) {
   }
   if (!account.msRefreshToken) throw new Error('登录已过期，请重新正版登录');
   const ms = await refreshMsToken(account.msRefreshToken);
-  return msTokenToMinecraftAccount(ms);
+  return msTokenToMinecraftAccount(ms, account.msRefreshToken);
 }
 
 function sleep(ms) {

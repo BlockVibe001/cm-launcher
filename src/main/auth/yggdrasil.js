@@ -6,11 +6,20 @@ const crypto = require('crypto');
  */
 
 async function postJson(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (e) {
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+      throw new Error('皮肤站请求超时（15 秒没有响应），请检查地址或网络');
+    }
+    throw e;
+  }
   let data = null;
   try { data = await res.json(); } catch { /* 无 JSON 响应 */ }
   if (!res.ok) {
@@ -43,6 +52,7 @@ async function login(baseUrl, username, password, characterId) {
   if (characterId) body.selectedProfile = { id: characterId };
 
   const res = await postJson(`${root}/authserver/authenticate`, body);
+  if (!res || !res.accessToken) throw new Error('皮肤站没有返回登录令牌');
 
   // 处理多角色
   let profile;

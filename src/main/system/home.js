@@ -4,7 +4,7 @@ const config = require('../config');
 const NEWS_URL = 'https://launchercontent.mojang.com/v2/news.json';
 const PATCH_URL = 'https://launchercontent.mojang.com/v2/javaPatchNotes.json';
 const IMG_BASE = 'https://launchercontent.mojang.com';
-const CACHE_MS = 30 * 60 * 1000;
+const CACHE_MS = 60 * 1000;
 
 function absImage(img) {
   if (!img) return '';
@@ -49,7 +49,7 @@ function normalize(data, kind) {
   });
 }
 
-/** 抓取 MC 新闻 + 版本更新日志（缓存 30 分钟） */
+/** 抓取 MC 新闻 + 版本更新日志（缓存 1 分钟，首页另有自动刷新） */
 async function fetchNews(force) {
   const cachedAt = config.get('newsCacheAt') || 0;
   const cached = config.get('newsCache');

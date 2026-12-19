@@ -1,7 +1,11 @@
 const fs = require('fs');
 const path = require('path');
-const { Readable } = require('stream');
-const { execFile, execSync } = require('child_process');
+const dns = require('dns');
+// 部分网络给 Adoptium / 元数据站解析了 IPv6 但实际不通，优先 IPv4，避免自动装 Java 时无谓超时
+try { dns.setDefaultResultOrder('ipv4first'); } catch { /* 老版本 Node 不支持就算了 */ }
+const https = require('https');
+const http = require('http');
+const { execFile, execFileSync } = require('child_process');
 const { app } = require('electron');
 const config = require('../config');
 const logger = require('../logger');
@@ -24,10 +28,12 @@ function versionInfo(javaPath) {
       const text = `${stderr || ''}${stdout || ''}`;
       const line = text.split(/\r?\n/).find((l) => l.includes('version')) || '';
       const m = line.match(/version "(\d+)(?:\.(\d+))?/);
-      if (!m) return resolve({ major: 0, text: line.trim() });
+      if (!m) return resolve({ major: 0, text: line.trim(), bits: 0 });
       let major = parseInt(m[1], 10);
       if (major === 1) major = parseInt(m[2] || '0', 10); // 1.8 -> 8
-      resolve({ major, text: line.trim() });
+      // 32/64 位：标准 java -version 的第二行会写「64-Bit Server VM」
+      const bits = /64-Bit/i.test(text) ? 64 : /32-Bit/i.test(text) ? 32 : 0;
+      resolve({ major, text: line.trim(), bits });
     });
   });
 }
@@ -69,12 +75,15 @@ async function findCandidates(gameDir) {
   }
 
   if (process.platform === 'win32') {
+    const winRoot = process.env.SystemRoot || 'C:\\Windows';
+    const whereExe = path.join(winRoot, 'System32', 'where.exe');
+    const regExe = path.join(winRoot, 'System32', 'reg.exe');
     // PATH
     try {
-      const out = execSync('where java', { windowsHide: true, timeout: 5000 }).toString();
+      const out = execFileSync(whereExe, ['java'], { windowsHide: true, timeout: 5000, encoding: 'utf8' }).toString();
       out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).forEach(add);
     } catch {
-      // PATH 中没有 java
+      // PATH 中没有 java（或系统容器里没有 where.exe）
     }
 
     // 注册表
@@ -88,9 +97,10 @@ async function findCandidates(gameDir) {
     ];
     for (const root of regRoots) {
       try {
-        const out = execSync(`reg query "${root}" /s /v JavaHome`, {
+        const out = execFileSync(regExe, ['query', root, '/s', '/v', 'JavaHome'], {
           windowsHide: true,
           timeout: 5000,
+          encoding: 'utf8',
         }).toString();
         for (const m of out.matchAll(/JavaHome\s+REG_SZ\s+(.+)/g)) {
           add(path.join(m[1].trim(), 'bin', exeName));
@@ -148,19 +158,40 @@ async function findCandidates(gameDir) {
   return [...found];
 }
 
-async function listJavas() {
-  const gameDir = config.get('gameDir');
-  const candidates = await findCandidates(gameDir);
-  const results = [];
-  for (const p of candidates) {
-    const info = await versionInfo(p);
-    if (info) results.push({ path: p, major: info.major, text: info.text });
+let javaListCache = null;
+let javaListCacheAt = 0;
+let javaListPending = null;
+
+async function listJavas(force = false) {
+  // Java 扫描要读注册表 + 遍历多个目录，还给每个候选跑一次 `java -version`。
+  // 启动器每次进游戏都扫一遍会明显拖慢进入游戏；5 分钟内复用结果，
+  // 设置页「重新扫描」传 force=true 可以立刻刷新。
+  if (!force && javaListCache && Date.now() - javaListCacheAt < 5 * 60 * 1000) {
+    return javaListCache;
   }
-  const uniq = new Map();
-  for (const r of results) {
-    if (!uniq.has(r.path)) uniq.set(r.path, r);
+  if (!force && javaListPending) return javaListPending;
+  javaListPending = (async () => {
+    const gameDir = config.get('gameDir');
+    const candidates = await findCandidates(gameDir);
+    const results = [];
+    for (const p of candidates) {
+      const info = await versionInfo(p);
+      if (info) results.push({ path: p, major: info.major, text: info.text, bits: info.bits });
+    }
+    const uniq = new Map();
+    for (const r of results) {
+      if (!uniq.has(r.path)) uniq.set(r.path, r);
+    }
+    const list = [...uniq.values()].sort((a, b) => b.major - a.major);
+    javaListCache = list;
+    javaListCacheAt = Date.now();
+    return list;
+  })();
+  try {
+    return await javaListPending;
+  } finally {
+    javaListPending = null;
   }
-  return [...uniq.values()].sort((a, b) => b.major - a.major);
 }
 
 /* ========== 版本匹配 ========== */
@@ -171,6 +202,14 @@ async function listJavas() {
  */
 function requiredJava(mcVersion) {
   const v = String(mcVersion || '');
+  // 2026 起 MC 改用 26.x 新版本号（26.3 的 Paper 明确要求 Java 25）
+  const modern = /^(\d{2,})\.\d+/.exec(v);
+  if (modern) {
+    const majorVer = parseInt(modern[1], 10);
+    if (majorVer >= 26) {
+      return { major: 25, text: 'Java 25', tip: `${v} 需要 Java 25` };
+    }
+  }
   const m = /^1\.(\d+)(?:\.(\d+))?/.exec(v);
   if (!m) return { major: 21, text: 'Java 21', tip: '相对较新的版本 / 快照，建议 Java 21' };
   const minor = parseInt(m[1], 10);
@@ -186,7 +225,10 @@ function requiredJava(mcVersion) {
 /** 从已安装列表中挑出最合适的 Java */
 function pickFor(mcVersion, javas) {
   const need = requiredJava(mcVersion).major;
-  const list = [...(javas || [])].filter((j) => j && j.major > 0);
+  let list = [...(javas || [])].filter((j) => j && j.major > 0);
+  if (!list.length) return null;
+  // 1.17+ 必须 64 位 Java；32 位 JVM 装不下现代版本，直接排除避免启动即崩
+  if (need >= 17) list = list.filter((j) => j.bits !== 32);
   if (!list.length) return null;
   const exact = list.find((j) => j.major === need);
   if (exact) return exact;
@@ -212,6 +254,8 @@ function listInstalled() {
 }
 
 function uninstall(major) {
+  javaListCache = null;
+  javaListCacheAt = 0;
   const home = javaHome();
   let removed = 0;
   for (const dir of listSubdirs(home)) {
@@ -225,6 +269,107 @@ function uninstall(major) {
 }
 
 /* ========== Adoptium 自动下载 ========== */
+
+/**
+ * Electron 的全局 fetch 在某些网络下会走 IPv6 并卡到超时，
+ * 自动装 Java 的查询 / 下载统一改用 https.request 并强制 family=4。
+ */
+function requestModule(u) {
+  return u.protocol === 'http:' ? http : https;
+}
+
+function httpGetBuffer(url, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(url); } catch { return reject(new Error('Java 下载地址不合法')); }
+    if (redirects > 6) return reject(new Error('Java 下载地址重定向次数过多'));
+    const req = requestModule(u).get(u, {
+      family: 4,
+      headers: { 'User-Agent': UA },
+      timeout: 15000,
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        const next = new URL(res.headers.location, u).toString();
+        return httpGetBuffer(next, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        return reject(new Error(`Adoptium 查询失败（HTTP ${res.statusCode}）`));
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolve(body));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('连接 Adoptium 超时')));
+    req.on('error', reject);
+  });
+}
+
+function httpDownload(url, dest, totalSize, onProgress, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(url); } catch { return reject(new Error('Java 下载地址不合法')); }
+    if (redirects > 6) return reject(new Error('Java 下载地址重定向次数过多'));
+    let existing = 0;
+    try { existing = fs.existsSync(dest) ? fs.statSync(dest).size : 0; } catch { existing = 0; }
+    const headers = { 'User-Agent': UA };
+    if (existing > 0) headers.Range = `bytes=${existing}-`;
+    const req = requestModule(u).get(u, {
+      family: 4,
+      headers,
+      timeout: 30000,
+    }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        const next = new URL(res.headers.location, u).toString();
+        return httpDownload(next, dest, totalSize, onProgress, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode === 416) {
+        // 续传位置已超过文件长度：丢掉旧的临时包，从头再来一次
+        res.resume();
+        try { fs.rmSync(dest, { force: true }); } catch { /* ignore */ }
+        return httpDownload(url, dest, totalSize, onProgress, redirects + 1).then(resolve, reject);
+      }
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        return reject(new Error(`下载失败（HTTP ${res.statusCode}）`));
+      }
+      const resuming = res.statusCode === 206 && existing > 0;
+      if (!resuming) existing = 0;
+      let total = Number(res.headers['content-length']) || totalSize || 0;
+      if (resuming) {
+        const cr = String(res.headers['content-range'] || '');
+        const m = cr.match(/\/\s*(\d+)/);
+        if (m) total = Number(m[1]);
+        else if (total) total += existing;
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const out = fs.createWriteStream(dest, { flags: resuming ? 'a' : 'w' });
+      let received = existing;
+      let last = 0;
+      res.on('data', (chunk) => {
+        received += chunk.length;
+        const now = Date.now();
+        if (onProgress && now - last > 300) {
+          last = now;
+          onProgress({ received, total, percent: total ? Math.round((received / total) * 100) : 0 });
+        }
+      });
+      res.on('error', (e) => { out.destroy(); reject(e); });
+      out.on('error', reject);
+      out.on('finish', () => {
+        if (onProgress) onProgress({ received, total: total || received, percent: 100 });
+        resolve(dest);
+      });
+      res.pipe(out);
+    });
+    req.on('timeout', () => req.destroy(new Error('下载 Java 超时')));
+    req.on('error', reject);
+  });
+}
 
 function adoptiumUrl(major) {
   const os = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';
@@ -241,47 +386,56 @@ function adoptiumUrl(major) {
 
 /** 查询某个大版本可下载的 JRE（返回下载地址与体积） */
 async function adoptiumRelease(major) {
-  const res = await fetch(adoptiumUrl(major), { headers: { 'User-Agent': UA } });
-  if (!res.ok) throw new Error(`Adoptium 查询失败（HTTP ${res.status}）`);
-  const arr = await res.json();
-  const first = Array.isArray(arr) ? arr[0] : null;
-  const pkg = first && first.binary && first.binary.package;
-  if (!pkg || !pkg.link) throw new Error(`Adoptium 未提供 Java ${major} 的安装包`);
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const body = await httpGetBuffer(adoptiumUrl(major));
+      const arr = JSON.parse(body);
+      const first = Array.isArray(arr) ? arr[0] : null;
+      const pkg = first && first.binary && first.binary.package;
+      if (!pkg || !pkg.link) throw new Error(`Adoptium 未提供 Java ${major} 的安装包`);
+      return {
+        major,
+        name: pkg.name,
+        link: pkg.link,
+        size: pkg.size || 0,
+        version: (first.version && first.version.semver) || String(major),
+      };
+    } catch (e) {
+      lastErr = e;
+      logger.warn(`Adoptium 查询 Java ${major} 失败（第 ${attempt} 次）：${e && e.message || e}`);
+    }
+  }
+  throw lastErr || new Error(`Adoptium 查询 Java ${major} 失败`);
+}
+
+/** Microsoft OpenJDK 兜底（Windows 只有 JDK zip，体积比 Adoptium JRE 大，但国内可达） */
+function microsoftRelease(major) {
+  if (process.platform !== 'win32' || ![17, 21, 25].includes(Number(major))) return null;
+  const name = `microsoft-jdk-${major}-windows-x64.zip`;
   return {
     major,
-    name: pkg.name,
-    link: pkg.link,
-    size: pkg.size || 0,
-    version: (first.version && first.version.semver) || String(major),
+    name,
+    link: `https://aka.ms/download-jdk/${name}`,
+    size: 0,
+    version: String(major),
+    fallback: true,
   };
 }
 
-/** 流式下载并汇报进度 */
-async function downloadFile(url, dest, totalSize, onProgress) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA } });
-  if (!res.ok) throw new Error(`下载失败（HTTP ${res.status}）`);
-  const total = Number(res.headers.get('content-length')) || totalSize || 0;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const out = fs.createWriteStream(dest);
-  const src = Readable.fromWeb(res.body);
-  let received = 0;
-  let last = 0;
-  await new Promise((resolve, reject) => {
-    src.on('data', (chunk) => {
-      received += chunk.length;
-      const now = Date.now();
-      if (onProgress && now - last > 300) {
-        last = now;
-        onProgress({ received, total, percent: total ? Math.round((received / total) * 100) : 0 });
-      }
-    });
-    src.on('error', reject);
-    out.on('error', reject);
-    out.on('finish', resolve);
-    src.pipe(out);
-  });
-  if (onProgress) onProgress({ received, total: total || received, percent: 100 });
-  return dest;
+/**
+ * 自动装 Java 时的下载源：先 Adoptium JRE（体积小），
+ * 查询不通再用 Microsoft 官方 JDK zip 兜底。两者都带 java.exe，解压逻辑一致。
+ */
+async function javaRelease(major) {
+  try {
+    return await adoptiumRelease(major);
+  } catch (e) {
+    const fallback = microsoftRelease(major);
+    if (!fallback) throw e;
+    logger.warn(`Adoptium 不可用，改用 Microsoft OpenJDK ${major}：${e && e.message || e}`);
+    return fallback;
+  }
 }
 
 /** 在解压目录中查找 java 可执行文件 */
@@ -306,15 +460,14 @@ function findJavaExe(root) {
 }
 
 /** 下载并解压 Java 到 userData/java/jre-<major> */
-async function install(major, onProgress) {
-  const info = await adoptiumRelease(major);
+async function installRelease(info, major, onProgress) {
   const home = javaHome();
   const zipPath = path.join(home, `.tmp-jre-${major}.zip`);
   const tmpDir = path.join(home, `.tmp-extract-${major}-${Date.now()}`);
 
   logger.info(`开始下载 Java ${major}（${info.name}）`);
   try {
-    await downloadFile(info.link, zipPath, info.size, (p) => {
+    await httpDownload(info.link, zipPath, info.size, (p) => {
       if (onProgress) onProgress({ stage: 'download', ...p });
     });
     if (onProgress) onProgress({ stage: 'extract', percent: 0 });
@@ -357,6 +510,30 @@ async function install(major, onProgress) {
   }
 }
 
+/**
+ * 装 Java 的总入口：Adoptium 查询不到或下载链路超时，都自动换 Microsoft JDK 再试一次。
+ * 只对 17/21/25 做兜底；Java 8 等老版本仍交给 Adoptium，避免拿不兼容的包硬装。
+ */
+async function install(major, onProgress) {
+  javaListCache = null;
+  javaListCacheAt = 0;
+  let primary;
+  try {
+    primary = await javaRelease(major);
+  } catch (e) {
+    throw new Error(`自动下载 Java ${major} 失败：${(e && e.message) || e}`);
+  }
+  try {
+    return await installRelease(primary, major, onProgress);
+  } catch (e) {
+    const fallback = microsoftRelease(major);
+    if (!fallback || primary.fallback) throw e;
+    logger.warn(`Adoptium 下载 Java ${major} 失败，改用 Microsoft OpenJDK：${(e && e.message) || e}`);
+    if (onProgress) onProgress({ stage: 'download', percent: 0 });
+    return installRelease(fallback, major, onProgress);
+  }
+}
+
 module.exports = {
   listJavas,
   versionInfo,
@@ -366,5 +543,7 @@ module.exports = {
   listInstalled,
   uninstall,
   adoptiumRelease,
+  javaRelease,
   install,
+  httpDownload,
 };

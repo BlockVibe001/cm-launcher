@@ -59,14 +59,23 @@ function roomCodeFromName(name) {
   return formatCode(seed - (seed % 7n));
 }
 
-/** 玩家输入可能是房间名，也可能是 U/xxxx-… 房间号，统一成官方房间号 */
+/** 玩家输入可能是房间名，也可能是 U/xxxx-… 官方房间号，统一成官方房间号 */
 function normalizeRoom(input) {
   const s = String(input || '').trim();
   if (!s) return '';
-  if (/u\//i.test(s)) {
-    const m = /U\/[0-9A-Z-]{16,19}/i.exec(s.toUpperCase());
+  const upper = s.toUpperCase();
+
+  // 官方完整格式：U/XXXX-XXXX-XXXX-XXXX
+  if (/u\//i.test(upper)) {
+    const m = /U\/[0-9A-Z-]{16,19}/i.exec(upper);
     return m ? m[0] : '';
   }
+
+  // 其他启动器常把 U/ 省掉，只发 XXXX-XXXX-XXXX-XXXX
+  if (/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/i.test(upper)) {
+    return `U/${upper}`;
+  }
+
   return roomCodeFromName(s);
 }
 

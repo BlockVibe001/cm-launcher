@@ -59,42 +59,72 @@ const LADDER = [
   { maxTotalMB: 6144, mem: 2048, band: '4~6GB' },
   { maxTotalMB: 8192, mem: 3072, band: '6~8GB' },
   { maxTotalMB: 12288, mem: 4096, band: '8~12GB' },
-  { maxTotalMB: 16384, mem: 6144, band: '12~16GB' },
-  { maxTotalMB: 24576, mem: 8192, band: '16~24GB' },
-  { maxTotalMB: 32768, mem: 12288, band: '24~32GB' },
-  { maxTotalMB: 65536, mem: 16384, band: '32~64GB' },
-  { maxTotalMB: Infinity, mem: 24576, band: '>64GB' },
+  { maxTotalMB: 16384, mem: 5120, band: '12~16GB' },
+  { maxTotalMB: 24576, mem: 6144, band: '16~24GB' },
+  { maxTotalMB: 32768, mem: 8192, band: '24~32GB' },
+  { maxTotalMB: 65536, mem: 10240, band: '32~64GB' },
+  { maxTotalMB: Infinity, mem: 12288, band: '>64GB' },
 ];
 
-function recommendMemory() {
+/** 按已装模组数量增加的堆上限：模组越多，需要预留的堆越大 */
+function modBumpMB(modCount, modpack) {
+  const n = Math.max(0, Number(modCount) || 0);
+  let bump = 0;
+  if (n > 500) bump = 8192;
+  else if (n > 250) bump = 6144;
+  else if (n > 120) bump = 4096;
+  else if (n > 60) bump = 2048;
+  else if (n > 30) bump = 1024;
+  else if (n > 10) bump = 512;
+  if (modpack) bump += 1024;
+  return bump;
+}
+
+/**
+ * 根据物理内存 + 当前可用内存 + 实例模组数量推荐最大堆。
+ * opts: { modCount, modpack, totalMB, freeMB }
+ *
+ * 说明：JVM 的 -Xmx 是「最多可用」而不是「一启动就吃掉」，
+ * 模组多时把上限抬高不会立刻占满物理内存；真正占多少由 JVM 按需增长。
+ * 所以一万个模组也给 4G 是不对的，会频繁 GC / OOM。
+ */
+function recommendMemory(opts = {}) {
   const info = getMemoryInfo();
-  const total = info.totalMB;
-  const free = info.freeMB;
+  const total = Math.round(opts.totalMB) || info.totalMB;
+  const free = Math.round(opts.freeMB) || info.freeMB;
+  const modCount = Math.max(0, Number(opts.modCount) || 0);
+  const modpack = !!opts.modpack;
 
   const step = LADDER.find((s) => total <= s.maxTotalMB) || LADDER[LADDER.length - 1];
   const base = step.mem;
+  const bump = modBumpMB(modCount, modpack);
 
-  // 物理内存一半是硬上限；再按可用内存的 80% 收一道（可用量本身已经把系统占用算进去了）
+  // 物理内存一半是硬上限；可用内存的 85% 再收一道
   const capByHalf = Math.floor(total / 2);
-  const capByFree = Math.floor(free * 0.8);
-  let recommended = Math.min(base, capByHalf, capByFree);
+  const capByFree = Math.floor(free * 0.85);
+  // 绝对上限 32GB：再高对 Minecraft 的收益很小，反而 GC 一次更久
+  const hardCap = 32768;
+  let recommended = Math.min(base + bump, capByHalf, capByFree, hardCap);
 
-  // 至少 1GB，且不超过基准值（可用内存极低时不至于推荐得比档位还高）
   recommended = Math.max(1024, Math.round(recommended / 256) * 256);
-  recommended = Math.min(recommended, Math.round(base / 256) * 256);
 
-  // 最小内存取推荐值的 1/4，对齐到 128，最低 512
-  const minRecommended = Math.max(512, Math.round(recommended / 4 / 128) * 128);
+  const minRecommended = Math.max(512, Math.round(recommended / 8 / 128) * 128);
+  const limited = recommended < base + bump;
 
   return {
     recommended,
     minRecommended,
-    totalMB: info.totalMB,
-    freeMB: info.freeMB,
+    totalMB: total,
+    freeMB: free,
     totalGB: Math.round((total / 1024) * 10) / 10,
     band: step.band,
-    limitMB: Math.min(capByHalf, capByFree),
-    isBase: recommended === Math.round(base / 256) * 256,
+    baseMB: base,
+    modBumpMB: bump,
+    modCount,
+    modpack,
+    limitMB: Math.min(capByHalf, capByFree, hardCap),
+    limited,
+    isBase: !bump && recommended === Math.round(base / 256) * 256,
   };
 }
 
@@ -111,13 +141,20 @@ function recommendMemory() {
  * 这就是别的启动器能「一下子清很多」的原因。
  * ========================================================================== */
 
+/** Windows PowerShell 绝对路径（不依赖 PATH，打包后 PATH 可能被裁剪） */
+const PS_EXE = (() => {
+  const root = process.env.SystemRoot || 'C:\\Windows';
+  const p = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  try { return fs.existsSync(p) ? p : 'powershell.exe'; } catch { return 'powershell.exe'; }
+})();
+
 /** 把 PowerShell 脚本交给系统执行：走 -EncodedCommand，绕开层层引号转义 */
 function runPowerShell(script, timeout = 20000) {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve('');
     const encoded = Buffer.from(script, 'utf16le').toString('base64');
     execFile(
-      'powershell',
+      PS_EXE,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
       { windowsHide: true, timeout, maxBuffer: 1024 * 1024 },
       (err, stdout) => resolve(err ? '' : String(stdout || '').trim()),
@@ -139,14 +176,17 @@ namespace CMm {
     public static extern bool EmptyWorkingSet(IntPtr hProc);
     [DllImport("kernel32.dll")]
     public static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")]
+    static extern int GetLastError();
     [DllImport("advapi32.dll", SetLastError = true)]
     static extern bool OpenProcessToken(IntPtr h, int access, out IntPtr token);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
     static extern bool LookupPrivilegeValue(string host, string name, out long luid);
-    [DllImport("advapi32.dll")]
+    [DllImport("advapi32.dll", SetLastError = true)]
     static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TP newState,
         int len, IntPtr prev, IntPtr retLen);
-    [StructLayout(LayoutKind.Sequential)]
+    // Pack=4：LUID 是 4 字节对齐（两个 DWORD），默认 8 字节对齐会让结构错位，特权永远启用不了
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     struct TP { public int Count; public long Luid; public int Attr; }
     public static bool EnablePrivilege(string name) {
       IntPtr token;
@@ -155,22 +195,39 @@ namespace CMm {
       if (!LookupPrivilegeValue(null, name, out luid)) return false;
       TP tp;
       tp.Count = 1; tp.Luid = luid; tp.Attr = 2;
-      return AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+      bool ok = AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+      // AdjustTokenPrivileges 即使部分失败也可能返回 true；必须再查 LastError
+      return ok && GetLastError() == 0;
     }
   }
 }
 '@
 if (-not ('CMm.Api' -as [type])) { Add-Type -TypeDefinition $cs }
 
-# SystemMemoryListInformation = 80；命令：1 EmptyWorkingSets / 2 FlushModified /
-# 3 PurgeStandby / 4 PurgeLowPriorityStandby
+# SystemMemoryListInformation = 80。命令值按 SYSTEM_MEMORY_LIST_COMMAND 枚举：
+# 2 EmptyWorkingSets / 3 FlushModified / 4 PurgeStandby / 5 PurgeLowPriorityStandby
+# 这个信息类只接收一个 ULONG（4 字节），长度传 8 会返回 STATUS_INFO_LENGTH_MISMATCH。
 function Invoke-MemList($command) {
-  $ptr = [Runtime.InteropServices.Marshal]::AllocHGlobal(8)
+  $ptr = [Runtime.InteropServices.Marshal]::AllocHGlobal(4)
   [Runtime.InteropServices.Marshal]::WriteInt32($ptr, 0, [int]$command)
-  [Runtime.InteropServices.Marshal]::WriteInt32($ptr, 4, 0)
-  $status = [CMm.Api]::NtSetSystemInformation(80, $ptr, 8)
+  $status = [CMm.Api]::NtSetSystemInformation(80, $ptr, 4)
   [Runtime.InteropServices.Marshal]::FreeHGlobal($ptr)
   return $status
+}
+
+# 读可用内存和待机缓存。Windows 的“可用内存”本来就包含待机缓存，
+# 所以清空待机列表后可用内存不一定上涨，必须单独记待机缓存的前后差。
+function Get-MemorySnapshot {
+  try {
+    $m = Get-CimInstance -ClassName Win32_PerfRawData_PerfOS_Memory -ErrorAction Stop
+    $standby = [int64]0
+    foreach ($v in @($m.StandbyCacheNormalPriorityBytes, $m.StandbyCacheReserveBytes, $m.StandbyCacheCoreBytes)) {
+      if ($v) { $standby += [int64]$v }
+    }
+    return [ordered]@{ free = [int64]$m.AvailableBytes; standby = $standby }
+  } catch {
+    return [ordered]@{ free = [int64]0; standby = [int64]0 }
+  }
 }
 
 # 修剪指定 pid（自身进程，必成）
@@ -194,15 +251,15 @@ function Trim-Others($pidSet) {
   return $n
 }
 
-# 收缩系统文件缓存：SystemFileCacheInformation = 21，x64 结构 48 字节，
-# CurrentSize / PeakSize 填 -1 表示尽可能缩小（需 SeProfileSingleProcessPrivilege）
+# 收缩系统文件缓存：SystemFileCacheInformation = 21。x64 结构共 64 字节
+# （5 个 SIZE_T + 2 个 ULONG + 对齐），CurrentSize / PeakSize 填 -1 表示尽可能缩小
 function Shrink-FileCache {
   if (-not [Environment]::Is64BitProcess) { return -1001 }
-  $ptr = [Runtime.InteropServices.Marshal]::AllocHGlobal(48)
-  for ($i = 0; $i -lt 48; $i++) { [Runtime.InteropServices.Marshal]::WriteByte($ptr, $i, 0) }
+  $ptr = [Runtime.InteropServices.Marshal]::AllocHGlobal(64)
+  for ($i = 0; $i -lt 64; $i++) { [Runtime.InteropServices.Marshal]::WriteByte($ptr, $i, 0) }
   [Runtime.InteropServices.Marshal]::WriteIntPtr($ptr, 0, [IntPtr][int64]-1)
   [Runtime.InteropServices.Marshal]::WriteIntPtr($ptr, 8, [IntPtr][int64]-1)
-  $status = [CMm.Api]::NtSetSystemInformation(21, $ptr, 48)
+  $status = [CMm.Api]::NtSetSystemInformation(21, $ptr, 64)
   [Runtime.InteropServices.Marshal]::FreeHGlobal($ptr)
   return $status
 }
@@ -251,28 +308,34 @@ $standby = 'NA'
 $modified = 'NA'
 $filecache = 'NA'
 
-# 收缩文件缓存前先启用特权（elevated 管理员进程里特权默认是禁用的）
-if ($doFileCache) { [CMm.Api]::EnablePrivilege('SeProfileSingleProcessPrivilege') | Out-Null }
+# 清空待机列表需要 SeProfileSingleProcessPrivilege；收缩文件缓存还要 SeIncreaseQuotaPrivilege。
+# 管理员进程里这些特权默认都是禁用状态，必须先显式启用，否则会直接被拒。
+if (${level} -ge 3) { [CMm.Api]::EnablePrivilege('SeProfileSingleProcessPrivilege') | Out-Null }
+if ($doFileCache) { [CMm.Api]::EnablePrivilege('SeIncreaseQuotaPrivilege') | Out-Null }
+
+$memBefore = Get-MemorySnapshot
 
 function Invoke-StandbyRound {
   $script:trimmed += Trim-Self $launcherPids
   $script:trimmed += Trim-Others $launcherSet
   Start-Sleep -Milliseconds 150
-  if ($script:doLowStandby) { $script:lowStandby = Invoke-MemList 4 }
-  if ($script:doStandbyAll) { $script:standby = Invoke-MemList 3 }
+  if ($script:doLowStandby) { $script:lowStandby = Invoke-MemList 5 }
+  if ($script:doStandbyAll) { $script:standby = Invoke-MemList 4 }
   if ($script:doModified) {
-    $script:modified = Invoke-MemList 2
+    $script:modified = Invoke-MemList 3
     Start-Sleep -Milliseconds 200
     $script:filecache = Shrink-FileCache
   }
   Start-Sleep -Milliseconds 150
   # 上面操作又把部分页推进待机列表，再收一轮工作集并清空
   $script:trimmed += Trim-Others $launcherSet
-  if ($script:doStandbyAll) { $script:standby = Invoke-MemList 3 }
-  elseif ($script:doLowStandby) { $script:lowStandby = Invoke-MemList 4 }
+  if ($script:doStandbyAll) { $script:standby = Invoke-MemList 4 }
+  elseif ($script:doLowStandby) { $script:lowStandby = Invoke-MemList 5 }
 }
 
 for ($r = 0; $r -lt $rounds; $r++) { Invoke-StandbyRound }
+Start-Sleep -Milliseconds 400
+$memAfter = Get-MemorySnapshot
 
 $obj = [ordered]@{
   trimmed = [int]$trimmed
@@ -281,6 +344,10 @@ $obj = [ordered]@{
   modified = $modified
   filecache = $filecache
   rounds = [int]$rounds
+  freeBefore = [int64]$memBefore.free
+  freeAfter = [int64]$memAfter.free
+  standbyBefore = [int64]$memBefore.standby
+  standbyAfter = [int64]$memAfter.standby
 }
 $obj | ConvertTo-Json -Compress | Set-Content -Path $resultFile -Encoding Unicode
 `;
@@ -296,12 +363,12 @@ function runElevated(script, timeoutMs) {
     const encoded = Buffer.from(script, 'utf16le').toString('base64');
     const outer =
       "try { "
-      + "$p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
+      + "$p = Start-Process -FilePath '" + PS_EXE.replace(/'/g, "''") + "' -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
       + "-ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','" + encoded + "'); "
       + "Write-Output ('EXIT ' + $p.ExitCode) "
       + "} catch { Write-Output 'CANCELLED' }";
     execFile(
-      'powershell.exe',
+      PS_EXE,
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', outer],
       { windowsHide: true, timeout: timeoutMs || 120000 },
       (err, stdout) => {
@@ -350,8 +417,12 @@ async function cleanMemory(level) {
   let standbyStatus = null;
   let modifiedStatus = null;
   let fileCacheStatus = null;
+  let standbyBeforeMB = 0;
+  let standbyAfterMB = 0;
+  let standbyFreedMB = 0;
   let rounds = 0;
   let cancelled = false;
+  let elevatedFailed = false;
 
   if (process.platform === 'win32') {
     if (lv <= 2) {
@@ -365,15 +436,23 @@ async function cleanMemory(level) {
       const resultFile = path.join(os.tmpdir(), `cm-memclean-${process.pid}-${Date.now()}.json`);
       const r = await runElevated(buildElevatedScript(lv, pids, resultFile), 120000);
       cancelled = !!r.cancelled;
+      elevatedFailed = !!r.launchError;
       if (!cancelled) {
         try {
-          const j = JSON.parse(fs.readFileSync(resultFile, 'utf16le'));
+          // Set-Content -Encoding Unicode 会带 UTF-16 BOM，JSON.parse 遇到 BOM 会直接失败
+          const raw = fs.readFileSync(resultFile, 'utf16le').replace(/^\uFEFF/, '');
+          const j = JSON.parse(raw);
           sysTrimmed = parseInt(j.trimmed, 10) || 0;
           lowStandbyStatus = parseStatus(j.lowStandby);
           standbyStatus = parseStatus(j.standby);
           modifiedStatus = parseStatus(j.modified);
           fileCacheStatus = parseStatus(j.filecache);
           rounds = parseInt(j.rounds, 10) || 1;
+          const beforeStandby = Number(j.standbyBefore) || 0;
+          const afterStandby = Number(j.standbyAfter) || 0;
+          standbyBeforeMB = Math.round(beforeStandby / MB);
+          standbyAfterMB = Math.round(afterStandby / MB);
+          standbyFreedMB = Math.max(0, standbyBeforeMB - standbyAfterMB);
         } catch { /* 结果文件缺失：释放量仍可按前后差兜底 */ }
         try { fs.unlinkSync(resultFile); } catch { /* ignore */ }
         if (sysTrimmed > 0) actions.push('workingset');
@@ -394,6 +473,7 @@ async function cleanMemory(level) {
     level: lv,
     elevated: lv >= 3,
     cancelled,
+    elevatedFailed,
     freedMB: Math.max(0, Math.round((beforeBytes - afterBytes) / MB)),
     systemFreedMB: Math.max(0, Math.round((sysAfter - sysBefore) / MB)),
     appBeforeMB: Math.round(beforeBytes / MB),
@@ -404,6 +484,9 @@ async function cleanMemory(level) {
     standbyStatus,
     modifiedStatus,
     fileCacheStatus,
+    standbyBeforeMB,
+    standbyAfterMB,
+    standbyFreedMB,
     rounds,
     actions,
   };

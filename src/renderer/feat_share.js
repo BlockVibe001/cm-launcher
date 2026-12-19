@@ -9,6 +9,10 @@
 (function () {
   'use strict';
 
+  // 分享码依赖 Tauri 后端的 share:encode / share:decode / share:import 命令。
+  // Electron 下没有这些命令，直接不挂载入口。
+  if (!window.__invoke) return;
+
   /* ---------- 文案（中文优先；en 走 _phrases 运行时 DOM 翻译） ---------- */
   window.__DICT__['zh-CN'] = window.__DICT__['zh-CN'] || {};
   window.__DICT__['en'] = window.__DICT__['en'] || {};

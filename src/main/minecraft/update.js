@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { downloadFile } = require('./downloader');
 
 const UA = 'BlockVibeLauncher/1.0.0 (minecraft launcher)';
 const API = 'https://api.modrinth.com/v2';
@@ -103,7 +104,7 @@ async function getProjectVersions(projectId, mcVersion, loader) {
 }
 
 /** 下载指定版本并替换旧的 Mod 文件 */
-async function installVersion(projectId, versionId, gameDir, replaceFile) {
+async function installVersion(projectId, versionId, gameDir, replaceFile, onProgress) {
   const res = await fetch(`${API}/version/${versionId}`, { headers: { 'User-Agent': UA } });
   if (!res.ok) throw new Error('获取版本信息失败');
   const v = await res.json();
@@ -113,17 +114,18 @@ async function installVersion(projectId, versionId, gameDir, replaceFile) {
   const modsDir = path.join(gameDir, 'mods');
   fs.mkdirSync(modsDir, { recursive: true });
 
+  // 先下载到目标文件（downloadFile 内部写 .part，校验通过才改名），
+  // 成功后再删旧文件。以前是先删后下，断网/校验失败会把旧 Mod 也弄丢。
+  const dest = path.join(modsDir, file.filename);
+  await downloadFile(file.url, dest, file.hashes && file.hashes.sha1, undefined, onProgress, {
+    label: file.filename,
+    log: true,
+  });
+
   if (replaceFile) {
     const old = path.join(modsDir, replaceFile);
-    if (fs.existsSync(old)) fs.rmSync(old, { force: true });
+    if (old !== dest && fs.existsSync(old)) fs.rmSync(old, { force: true });
   }
-  // 避免同名残留
-  const dest = path.join(modsDir, file.filename);
-  if (fs.existsSync(dest)) fs.rmSync(dest, { force: true });
-
-  const dl = await fetch(file.url, { headers: { 'User-Agent': UA } });
-  if (!dl.ok) throw new Error(`下载失败 HTTP ${dl.status}`);
-  fs.writeFileSync(dest, Buffer.from(await dl.arrayBuffer()));
   return { file: file.filename, size: file.size, versionNumber: v.version_number };
 }
 

@@ -1,0 +1,260 @@
+/* ==========================================================================
+   星云 AI · 独立小窗模式
+   由主进程以 ?popout=ai 打开。隐藏启动器外壳（侧栏 / 顶栏 / 主页面），
+   只保留 AI 聊天面板并铺满整个系统窗口；窗口本身可拖动、缩放、最大化。
+   ========================================================================== */
+
+html.ai-popout-root,
+html.ai-popout-root body {
+  background: #0b0e14 !important;
+  overflow: hidden;
+}
+
+/* 启动器主外壳全部隐藏，AI 浮层是 fixed 定位，不依赖这些容器 */
+html.ai-popout-root body .topbar,
+html.ai-popout-root body .sidenav,
+html.ai-popout-root body .mobile-tabs,
+html.ai-popout-root body .notify-stack,
+html.ai-popout-root body .drop-overlay,
+html.ai-popout-root body .main-row,
+html.ai-popout-root body .nebula-splash {
+  display: none !important;
+}
+
+/* AI 遮罩从“居中弹窗”变成“整窗容器”，去掉半透明背景与模糊 */
+html.ai-popout-root body #ai-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: #0b0e14 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  display: block !important;
+  overflow: hidden !important;
+  z-index: 10000 !important;
+}
+
+html.ai-popout-root body #ai-modal-overlay .ai-shell,
+html.ai-popout-root body #ai-modal-overlay .ai-shell.deepseek {
+  position: relative !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+}
+
+/* 独立窗口里“最小化到灵动岛”没有意义，隐藏；用系统标题栏的最小化/关闭 */
+html.ai-popout-root body #ai-minimize {
+  display: none !important;
+}
+
+/* 注入的“弹出 / 置顶”按钮激活态 */
+.ai-icon-btn.is-on {
+  color: #7cc4ff !important;
+  background: rgba(96, 165, 250, 0.18) !important;
+  box-shadow: inset 0 0 0 1px rgba(124, 196, 255, 0.45);
+}
+
+/* ==========================================================================
+   窄窗适配：会话栏变抽屉，聊天区占满宽度
+   （ai-apple.css 用 #id 选择器强制 display:flex，这里必须带 id 才能覆盖；
+    不用 display:none，改用 transform 把抽屉藏到屏外，保留滑入动画。）
+   ========================================================================== */
+
+#ai-drawer-btn { display: none; }
+.ai-drawer-scrim { display: none; }
+
+@media (max-width: 820px) {
+  html.ai-popout-root body #ai-modal-overlay .ai-shell {
+    overflow: hidden;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-main {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+    min-width: 0 !important;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-side {
+    position: absolute !important;
+    z-index: 40;
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: min(82%, 292px) !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    height: auto !important;
+    border-radius: 20px !important;
+    display: flex !important;
+    /* 抽屉浮在聊天之上，背景要足够实，避免和底下顶栏/输入框文字叠影 */
+    background:
+      radial-gradient(120% 46% at 0% 0%, rgba(110, 140, 255, 0.16), transparent 60%),
+      linear-gradient(165deg, rgba(26, 30, 44, 0.97), rgba(12, 15, 23, 0.985)) !important;
+    -webkit-backdrop-filter: blur(42px) saturate(180%) !important;
+    backdrop-filter: blur(42px) saturate(180%) !important;
+    transform: translateX(calc(-100% - 20px));
+    transition: transform .26s cubic-bezier(.22, .9, .28, 1);
+    will-change: transform;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell.ai-drawer-open .ai-side {
+    transform: translateX(0);
+  }
+
+  .ai-drawer-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border-radius: inherit;
+    background: rgba(4, 6, 11, 0.58);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .22s ease;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell.ai-drawer-open .ai-drawer-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #ai-drawer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+
+  /* 顶栏控件多：窄屏压成单行，模型名超长省略，窗口按钮不被挤换行 */
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top {
+    flex-wrap: nowrap !important;
+    height: 54px !important;
+    min-height: 54px;
+    padding: 0 10px !important;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top-left {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    overflow: hidden;
+    gap: 6px;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-model-pill {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay #ai-model-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top-actions {
+    flex: 0 0 auto;
+    gap: 2px;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top-actions .ai-icon-btn {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+  }
+
+  /* 长英文 / 链接在窄气泡内正常断行，不再一个字一行地被挤 */
+  html.ai-popout-root body #ai-chat-messages .ai-bubble {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-composer {
+    margin: 0 8px 8px;
+  }
+
+  /* 快捷按钮行：窄窗横向滑动，按钮不被压成竖排字 */
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-quick-row {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-quick-row::-webkit-scrollbar {
+    display: none;
+  }
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-quick-row > * {
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 821px) {
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-side {
+    transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   无边框窗口：AI 顶栏空白处可拖动，按钮/下拉等交互控件保持可点。
+   容器（含按钮组本身的间隙、专用 spacer）一律 drag，
+   只有真正能点/能输入的控件 no-drag；全部 !important 防止被主题覆盖。
+   ========================================================================== */
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top-left,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top-actions,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-drag-spacer {
+  -webkit-app-region: drag !important;
+  app-region: drag !important;
+}
+
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top button,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top select,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top input,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top textarea,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top a,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top [role="button"],
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top .ai-mode-switch,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top .ai-model-pill,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top .ai-preset-pill,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top .ai-voice-select,
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-top .ai-icon-btn {
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+}
+
+/* 顶栏中间的弹性拖拽热区：宽屏时吃掉模型区和窗口按钮之间的空白，
+   高度撑满整条标题栏，方便按住拖动；不拦截任何点击。 */
+html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-drag-spacer {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 14px;
+  cursor: default;
+}
+
+/* 窄屏（<=820）时 .ai-top-left 已 flex:1 占满剩余空白并可拖，
+   不再额外插入 spacer 去抢模型名的省略宽度。 */
+@media (max-width: 820px) {
+  html.ai-popout-root body #ai-modal-overlay .ai-shell .ai-drag-spacer {
+    display: none !important;
+  }
+}
+
+.ai-win-btn svg { display: block; }
+
+/* 关闭按钮 hover 给一点警示红，符合桌面窗口习惯 */
+html.ai-popout-root body #ai-modal-overlay #ai-modal-close:hover {
+  color: #fff !important;
+  background: rgba(232, 68, 68, 0.85) !important;
+}
+
+

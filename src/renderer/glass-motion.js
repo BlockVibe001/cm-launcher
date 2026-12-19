@@ -20,18 +20,22 @@
 
   /**
    * 材质档。g 是通透度滑杆值（null 表示「自定义」不接管滑杆），
-   * blurK 是模糊倍率（写进 --glass-blur-k），grain 是亚克力颗粒噪点。
-   * 「透明」档 = 完全透明：面板底色为 0（--panel-a 在 g=1 时正好算成 0）、模糊也归零，
-   * 轮廓全靠样式里的亮边 + 上沿镜面高光托住（见 styles.css 的 [data-material="clear"]），
-   * 背景原样透出来。
-   * 注意它不等于「透出桌面」——窗口恒为实心，透出来的始终是应用自己的背景层。
+   * blurK 是模糊加强倍率，blurBase 是基础模糊（px），
+   * panelFloor 是面板最低玻璃底（0–1），grain 是亚克力颗粒。
+   *
+   * 「透明」档 = 真·清玻璃：只留极薄一层底和 2–6px 的轻微透射柔化，
+   * 背景轮廓基本清楚；玻璃质感改由亮边、顶部掠光和内高光交代，而不是灰底和重模糊。
+   * （最终曲线在 glass-apple.css 的 clear 段还会再压薄一次 --panel-a / --glass-blur。）
+   *
+   * 「亚克力」档保留半透明（52），但把模糊拉高到 1.9 倍，并铺明显细颗粒，
+   * 不再是一块发脏的奶白板。
    * 不透明档归零模糊是因为它本来就实心。
    */
   const MATERIALS = {
-    custom: { id: 'custom', label: '自定义', g: null, blurK: 1, grain: false },
-    clear: { id: 'clear', label: '透明', g: 100, blurK: 0.7, grain: false },
-    acrylic: { id: 'acrylic', label: '亚克力', g: 45, blurK: 1.7, grain: true },
-    solid: { id: 'solid', label: '不透明', g: 4, blurK: 0, grain: false },
+    custom: { id: 'custom', label: '自定义', g: null, blurK: 0.2, blurBase: 2, panelFloor: 0.02, grain: false },
+    clear: { id: 'clear', label: '透明', g: 74, blurK: 0.2, blurBase: 2, panelFloor: 0.02, grain: false },
+    acrylic: { id: 'acrylic', label: '亚克力', g: 52, blurK: 1.9, blurBase: 20, panelFloor: 0.18, grain: true },
+    solid: { id: 'solid', label: '不透明', g: 6, blurK: 0, blurBase: 0, panelFloor: 0.92, grain: false },
   };
 
   /** 界面上按顺序摆的快捷档（不含 custom）：由清透到厚实 */

@@ -187,56 +187,77 @@
     return { list: out, rest: buf.slice(cut) };
   }
 
-  async function speakChunk(text, voice, token) {
-    if (token.cancelled) return;
+  async function prepareChunk(text, voice, token) {
+    if (token.cancelled) return null;
     const clean = cleanText(text);
-    if (!clean) return;
-    if (voice.mode === 'local') {
-      await speakLocal(clean.slice(0, 800), voice, voice.lan || 'zh');
-      return;
-    }
+    if (!clean) return null;
+    if (voice.mode === 'local') return { local: true, clean, voice };
     const detected = detectLang(clean);
     const partLang = detected === 'en' ? 'en' : 'zh';
     let blob = null;
     if (voice.mode === 'cloud' && api.aiTtsSpeech) {
       try {
-        const r = await api.aiTtsSpeech(clean, { voiceId: voice.voiceId, speed: voice.rate || 1 });
+        const r = await api.aiTtsSpeech(clean, { voiceId: voice.voiceId, speed: voice.rate || 1, lockVoice: true });
         if (r && r.b64) blob = b64ToBlob(r.b64, r.mime || 'audio/mpeg');
       } catch (e) { blob = null; }
     }
-    if (!blob && voice.mode === 'neural' && partLang === 'zh' && api.aiTtsLocal) {
+    // 云端偶发掉线时，先补本地神经语音；不要再立刻掉到最机械的系统语音。
+    if (!blob && partLang === 'zh' && api.aiTtsLocal) {
       try {
         const r = await api.aiTtsLocal(clean, { speed: 1 });
         if (r && r.b64) blob = b64ToBlob(r.b64, r.mime || 'audio/wav');
       } catch (e) { blob = null; }
     }
-    if (token.cancelled) return;
-    if (!blob) {
-      // 免费云端失败时才退到本机系统语音；不再走“所有音色都同一个”的百度兜底。
-      const fallbackVoice = VOICES.find((v) => v.key === (partLang === 'en' ? 'zira' : 'huihui'));
-      await speakLocal(clean, fallbackVoice, partLang);
+    return { blob, clean, voice, partLang };
+  }
+
+  async function playPrepared(p, token) {
+    if (!p || token.cancelled) return;
+    if (p.local) {
+      await speakLocal(p.clean.slice(0, 800), p.voice, p.voice.lan || 'zh');
       return;
     }
-    const url = URL.createObjectURL(blob);
+    if (token.cancelled) return;
+    if (!p.blob) {
+      // 在线和本地神经都失败时，最后才用系统语音；不会再一声机器人音混进整段回答。
+      const fallbackVoice = VOICES.find((v) => v.key === (p.partLang === 'en' ? 'zira' : 'huihui'));
+      await speakLocal(p.clean, fallbackVoice, p.partLang);
+      return;
+    }
+    const url = URL.createObjectURL(p.blob);
     const audio = new Audio(url);
     audio.__url = url;
-    audio.playbackRate = voice.rate || 1;
+    audio.playbackRate = p.voice.rate || 1;
     current = audio;
     await new Promise((resolve) => {
       audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
       audio.onerror = () => { URL.revokeObjectURL(url); resolve(); };
-      const p = audio.play();
-      if (p && p.catch) p.catch(() => resolve());
+      const play = audio.play();
+      if (play && play.catch) play.catch(() => resolve());
     });
     if (current === audio) current = null;
+  }
+
+  async function speakChunk(text, voice, token) {
+    const p = await prepareChunk(text, voice, token);
+    await playPrepared(p, token);
   }
 
   async function pumpLive() {
     if (!live || live.playing) return;
     live.playing = true;
+    let nextPrepared = null;
     while (live && live.queue.length && !live.token.cancelled) {
       const part = live.queue.shift();
-      try { await speakChunk(part, live.voice, live.token); } catch (e) { /* 单句失败不阻塞后续 */ }
+      const prepared = nextPrepared || await prepareChunk(part, live.voice, live.token);
+      if (!live) break;
+      nextPrepared = null;
+      // 当前句还在播时，先把下一句合成好，避免每句之间断开一两秒。
+      if (live.queue.length && !live.token.cancelled) {
+        const nextPart = live.queue[0];
+        nextPrepared = prepareChunk(nextPart, live.voice, live.token).catch(() => null);
+      }
+      try { await playPrepared(prepared, live.token); } catch (e) { /* 单句失败不阻塞后续 */ }
       if (typeof live.onProgress === 'function') { try { live.onProgress(); } catch (e) {} }
     }
     if (live) live.playing = false;
@@ -253,8 +274,8 @@
     if (!live) return;
     live.onProgress = onProgress || live.onProgress;
     const text = String(fullText || '');
-    // 整段回答出现中英混合后，后续句子全部固定用同一个多语言发音人。
-    live.voice = resolveVoiceForText(live.baseVoice, text);
+    // 整段回答锁定用户选中的音色；中英混读不再中途换发音人。
+    live.voice = live.baseVoice;
     // 只处理新增部分，避免同一句被重复合成
     if (text.length < live.seen) live.seen = 0;
     const delta = text.slice(live.seen);
@@ -295,7 +316,7 @@
     const baseVoice = VOICES.find((v) => v.key === voiceKey) || VOICES[0];
     const clean = cleanText(text);
     if (!clean) { if (onDone) onDone(); return; }
-    const voice = resolveVoiceForText(baseVoice, clean);
+    const voice = baseVoice;
 
     if (voice.mode === 'local') {
       await speakLocal(clean.slice(0, 800), voice, voice.lan || 'zh');
@@ -306,45 +327,17 @@
     if (voice.mode === 'neural') bindStatus();
 
     const parts = splitParts(clean, voice.mode === 'neural' ? 260 : 220);
-    for (const part of parts) {
+    const token = { get cancelled() { return cancelled; } };
+    let nextPrepared = null;
+    for (let i = 0; i < parts.length; i++) {
       if (cancelled) break;
-      const detected = detectLang(part);
-      const partLang = detected === 'en' ? 'en' : 'zh';
-      let blob = null;
-      // 统一 TTS 服务：6 个免费云端神经音色，或用户自己配置的 OpenAI / Azure。
-      if (voice.mode === 'cloud' && api.aiTtsSpeech) {
-        try {
-          const r = await api.aiTtsSpeech(part, { voiceId: voice.voiceId, speed: voice.rate || 1 });
-          if (r && r.b64) blob = b64ToBlob(r.b64, r.mime || 'audio/mpeg');
-        } catch (e) { blob = null; }
+      const prepared = nextPrepared || await prepareChunk(parts[i], voice, token);
+      nextPrepared = null;
+      // 当前句播放时先合成下一句，整段回答更连贯。
+      if (i + 1 < parts.length && !cancelled) {
+        nextPrepared = prepareChunk(parts[i + 1], voice, token).catch(() => null);
       }
-      // 离线神经语音：不联网、不要 key；中文模型不拿来读英文
-      if (voice.mode === 'neural' && partLang === 'zh' && api.aiTtsLocal) {
-        try {
-          const r = await api.aiTtsLocal(part, { speed: 1 });
-          if (r && r.b64) blob = b64ToBlob(r.b64, r.mime || 'audio/wav');
-        } catch (e) { blob = null; }
-      }
-
-      if (!blob) {
-        // 在线失败 → 退回本机系统语音；不再退回“所有音色同一个”的百度音。
-        const fallbackVoice = VOICES.find((v) => v.key === (partLang === 'en' ? 'zira' : 'huihui'));
-        await speakLocal(part, fallbackVoice, partLang);
-        continue;
-      }
-      if (cancelled) break;
-
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audio.__url = url;
-      audio.playbackRate = voice.rate || 1;
-      current = audio;
-      await new Promise((resolve) => {
-        audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
-        audio.onerror = () => { URL.revokeObjectURL(url); resolve(); };
-        const p = audio.play();
-        if (p && p.catch) p.catch(() => resolve());
-      });
+      await playPrepared(prepared, token);
     }
     current = null;
     if (onDone) onDone();

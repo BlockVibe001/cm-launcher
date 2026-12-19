@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>星云启动器</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --accent: #58a6ff;
+    --muted: #8b949e;
+    --ok: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  body { display: flex; align-items: center; justify-content: center; }
+
+  .stage {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 28px;
+    position: relative;
+  }
+
+  /* 动画区域：有视频就播视频，没有就用 CSS 呼吸光 */
+  .art {
+    width: min(46vw, 460px);
+    aspect-ratio: 1 / 1;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .art video, .art img { width: 100%; height: 100%; object-fit: contain; }
+  .orb {
+    width: 42%; aspect-ratio: 1/1; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #7dd3fc, #2563eb 45%, #0b1220 78%);
+    filter: blur(0.4px);
+    animation: breathe 2.6s ease-in-out infinite;
+    box-shadow: 0 0 60px rgba(88,166,255,.35);
+  }
+  @keyframes breathe {
+    0%,100% { transform: scale(0.92); opacity: .85; }
+    50%     { transform: scale(1.04); opacity: 1; }
+  }
+
+  .title { font-size: 20px; letter-spacing: 6px; font-weight: 600; color: var(--fg); opacity: .95; }
+
+  .stages { min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .dot { width: 14px; text-align: center; }
+  .row.done { color: var(--fg); }
+  .row.done .dot { color: var(--ok); }
+  .row.active .dot { color: var(--accent); }
+  .row.active .dot::after { content: ""; }
+
+  .hint { position: absolute; bottom: 22px; font-size: 12px; color: #6e7681; }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="art" id="art">
+      <div class="orb"></div>
+    </div>
+
+    <div class="title" id="title">星云启动器</div>
+
+    <div class="stages" id="stages"></div>
+
+    <div class="hint">按 ESC 可跳过</div>
+  </div>
+
+<script>
+  // 主题参数（由 splash.js 通过 query 传入）
+  const qs = new URLSearchParams(location.search);
+  let theme = {};
+  try { theme = JSON.parse(decodeURIComponent(qs.get('theme') || '{}')) || {}; } catch (e) {}
+
+  if (theme.colors) {
+    const s = document.documentElement.style;
+    if (theme.colors.bg) s.setProperty('--bg', theme.colors.bg);
+    if (theme.colors.fg) s.setProperty('--fg', theme.colors.fg);
+    if (theme.colors.accent) s.setProperty('--accent', theme.colors.accent);
+  }
+
+  // 动画资源：video 优先，其次 image，最后 CSS 光球
+  const splash = theme.splash || {};
+  if ((splash.mode === 'video' || splash.mode === 'image') && theme.baseUrl && splash.file) {
+    const art = document.getElementById('art');
+    const url = theme.baseUrl.replace(/\/$/, '') + '/' + splash.file;
+    if (splash.mode === 'video') {
+      const v = document.createElement('video');
+      v.src = url; v.autoplay = true; v.muted = true; v.playsInline = true;
+      art.innerHTML = ''; art.appendChild(v);
+    } else {
+      const img = document.createElement('img');
+      img.src = url;
+      art.innerHTML = ''; art.appendChild(img);
+    }
+  }
+
+  // 阶段列表
+  const stagesEl = document.getElementById('stages');
+  const rows = new Map();
+
+  function renderRow(key, label, state) {
+    let row = rows.get(key);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span class="dot">·</span><span class="label"></span>';
+      stagesEl.appendChild(row);
+      rows.set(key, row);
+    }
+    row.querySelector('.label').textContent = label;
+    row.className = 'row ' + (state || '');
+    const dot = row.querySelector('.dot');
+    dot.textContent = state === 'done' ? '✓' : (state === 'active' ? '›' : '·');
+  }
+
+  if (window.splashAPI) {
+    window.splashAPI.onStage((p) => renderRow(p.key, p.label, p.state));
+    window.splashAPI.onDone(() => {
+      document.body.style.transition = 'opacity .28s ease';
+      document.body.style.opacity = '0';
+    });
+  } else {
+    // 开发期兜底：没有 preload 时给一条示例
+    renderRow('engine', '本地引擎', 'active');
+  }
+</script>
+</body>
+</html>

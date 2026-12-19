@@ -16,6 +16,10 @@
   window.__featHooks = window.__featHooks || { map: {} };
   window.__onHook = function (name, fn) {
     (window.__featHooks.map[name] = window.__featHooks.map[name] || []).push(fn);
+    // 功能脚本已改为首屏之后异步加载：晚注册的 appReady 钩子补触发一次
+    if (name === 'appReady' && window.__featHooks.appReadyFired) {
+      try { fn(); } catch (e) { console.error('[feat-hook]', name, e); }
+    }
   };
   window.__emitHook = function (name) {
     const args = Array.prototype.slice.call(arguments, 1);
@@ -31,6 +35,7 @@
     const c = document.getElementById('content');
     if (c && c.children.length > 0) {
       readyFired = true;
+      window.__featHooks.appReadyFired = true;
       window.__emitHook('appReady');
     } else {
       setTimeout(tryReady, 250);

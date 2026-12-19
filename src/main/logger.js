@@ -23,7 +23,11 @@ try {
 }
 
 function push(level, message) {
-  const entry = { level, message: String(message), time: new Date().toISOString() };
+  // 单行日志限长：崩溃报告 / 启动参数偶有几十万字符的整段输出，
+  // 原样留 2000 条会把主进程内存抬高很多。截断不影响定位关键错误行。
+  const raw = String(message);
+  const text = raw.length > 20000 ? raw.slice(0, 20000) + ' …[truncated]' : raw;
+  const entry = { level, message: text, time: new Date().toISOString() };
   buffer.push(entry);
   if (buffer.length > MAX_BUFFER) buffer.shift();
   if (stream) stream.write(`[${entry.time}] [${level}] ${entry.message}\n`);

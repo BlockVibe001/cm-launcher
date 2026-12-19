@@ -1,0 +1,57 @@
+/* ============================================================
+   左侧导航（#nebula-rail）：与资源中心分类栏同一套逻辑
+   ------------------------------------------------------------
+   一条干净的玻璃轨道 + 唯一的滑动玻璃块 .lg-nav-blob。
+   历史上 theme-apple / glass-apple 等用多条 !important 给每个
+   .nav-item（含 active）画静态渐变底，把滑动块淹没。
+   这里用 id 选择器 + !important 锁死：除 blob 外，导航项自身
+   永远没有底色/描边/阴影，主题再叠加也不会出现“第二个高亮块”。
+   定位、滑动、拖拽吸附仍由 lg-nav.js 负责，本文件只管视觉。
+   ============================================================ */
+
+/* 未选中 / 选中项：全部透明，底色交给 .lg-nav-blob */
+#nebula-rail .nav-item,
+#nebula-rail .nav-item:hover,
+#nebula-rail .nav-item.active,
+#nebula-rail .nav-item.active:hover {
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 鼠标悬停只给一层极淡反馈，不形成常驻卡片 */
+#nebula-rail .nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+}
+#nebula-rail .nav-item.active:hover {
+  background-color: transparent !important;
+}
+
+/* 选中块：与资源中心 .cat-thumb 同一杯 iOS 玻璃配方（竖向圆角块） */
+#nebula-rail .lg-nav-blob {
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background:
+    radial-gradient(130% 170% at 18% -35%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.13) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 8px 22px -14px rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(12px) saturate(190%);
+  -webkit-backdrop-filter: blur(12px) saturate(190%);
+}
+
+/* 浅色模式：白玻璃选中块 */
+html body[data-mode="light"] #nebula-rail .lg-nav-blob {
+  border-color: rgba(15, 23, 42, 0.08);
+  background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.86) 100%);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 18px -12px rgba(20, 30, 54, 0.45);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

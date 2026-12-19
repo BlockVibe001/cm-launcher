@@ -1815,3 +1815,246 @@
   margin-top: 0;
 }
 
+
+/* ===== 1.0.97：AI 安装工作区 + 最小化 ===== */
+.ai-install-view {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px 0;
+  overflow: hidden;
+  display: flex;
+}
+.ai-install-view[hidden] { display: none !important; }
+.ai-install-view .aimod-shell {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  border-radius: 18px;
+  box-shadow: none;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.ai-install-view .aimod-top { padding: 12px 16px 8px; }
+.ai-install-view .aimod-logo { width: 30px; height: 30px; border-radius: 9px; font-size: 15px; }
+.ai-install-view .aimod-brand-title { font-size: 14px; }
+.ai-install-view .aimod-instance { max-width: 360px; font-size: 11px; }
+.ai-install-view .aimod-x { width: 28px; height: 28px; font-size: 13px; }
+.ai-install-view .aimod-search { padding: 0 16px 10px; }
+.ai-install-view .aimod-results { padding: 8px 16px 14px; }
+.ai-install-view .aimod-card { padding: 11px 12px; }
+.ai-install-view .aimod-aside { padding: 12px 12px 10px; }
+.ai-install-view .aimod-bubble { font-size: 12px; }
+@media (max-width: 900px) {
+  .ai-install-view { padding: 6px 8px 0; }
+  .ai-install-view .aimod-shell { grid-template-columns: minmax(0, 1fr) 260px; }
+  .ai-install-view .aimod-aside { display: flex; }
+}
+@media (max-width: 760px) {
+  .ai-install-view .aimod-shell { grid-template-columns: minmax(0, 1fr); }
+  .ai-install-view .aimod-aside { display: none; }
+}
+
+.ai-mini-pill {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 10001;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 14px 9px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(16,19,27,.92);
+  color: #e8ebf2;
+  box-shadow: 0 12px 32px rgba(0,0,0,.42);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+.ai-mini-pill[hidden] { display: none !important; }
+.ai-mini-pill:hover { border-color: rgba(77,107,254,.65); }
+.ai-mini-ico {
+  width: 28px; height: 28px; border-radius: 9px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg,#4d6bfe,#7c9aff); color: #fff; font-size: 14px;
+}
+.ai-mini-pill b { display: block; font-size: 12px; line-height: 1.2; }
+.ai-mini-pill em { display: block; margin-top: 2px; font-style: normal; color: #8b93a7; font-size: 10px; }
+.ai-shell.deepseek .ai-messages[hidden],
+.ai-shell.deepseek .ai-quick-row[hidden] { display: none !important; }
+.ai-install-view .aimod-inline { width: 100%; height: 100%; min-height: 0; display: flex; }
+/* ===== 1.1.0 AI 对话页：浅色玻璃适配 =====
+   深色版保留原有黑玻璃；这里只在 body[data-mode="light"] 下改成白玻璃，
+   不动对话 / Agent / 安装三段逻辑，也不改侧栏结构。 */
+body[data-mode="light"] #ai-modal-overlay {
+  background: rgba(244, 247, 252, .58) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.18) !important;
+  backdrop-filter: blur(18px) saturate(1.18) !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek {
+  --ai-bg: #f6f8fc;
+  --ai-side: #f1f4fa;
+  --ai-panel: #ffffff;
+  --ai-line: rgba(18, 26, 44, .10);
+  --ai-text: #171b23;
+  --ai-dim: #6d7484;
+  --ai-accent: #0a84ff;
+  color: var(--ai-text);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side {
+  background:
+    radial-gradient(100% 60% at 0% 0%, rgba(255,255,255,.98), transparent 48%),
+    linear-gradient(160deg, rgba(255,255,255,.88), rgba(255,255,255,.62)) !important;
+  border-color: rgba(18,26,44,.08) !important;
+  box-shadow:
+    0 26px 64px -34px rgba(20,32,64,.34),
+    inset 0 1.5px 0 #fff !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-name { color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-sub,
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-label,
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-foot { color: #7a8292; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-new-btn {
+  background: rgba(255,255,255,.78) !important;
+  border-color: rgba(18,26,44,.10) !important;
+  color: #171b23;
+  box-shadow: inset 0 1px 0 #fff;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-new-btn:hover {
+  background: #fff !important;
+  border-color: rgba(10,132,255,.42) !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-history-item { color: #697182; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-history-item:hover { color: #171b23; background: rgba(18,26,44,.05); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-history-item.active {
+  color: #171b23;
+  background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(255,255,255,.70)) !important;
+  border-color: rgba(18,26,44,.08) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 6px 18px -14px rgba(20,32,64,.25);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-history-del { color: rgba(23,27,35,.32); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-setting { color: #697182; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-side-setting:hover { background: rgba(18,26,44,.05); color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-top {
+  background:
+    radial-gradient(90% 150% at 14% -40%, rgba(255,255,255,.98), transparent 55%),
+    linear-gradient(135deg, rgba(255,255,255,.86), rgba(255,255,255,.62)) !important;
+  border-color: rgba(255,255,255,.96) !important;
+  box-shadow:
+    0 16px 42px -28px rgba(20,32,64,.30),
+    inset 0 1.5px 0 #fff !important;
+  -webkit-backdrop-filter: blur(36px) saturate(160%) brightness(1.04) !important;
+  backdrop-filter: blur(36px) saturate(160%) brightness(1.04) !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-mode-switch {
+  background: rgba(18,26,44,.065) !important;
+  border-color: rgba(18,26,44,.10) !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-mode-switch button { color: #667083; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-mode-switch button.active {
+  background: linear-gradient(180deg, #fff, #f7f9fd) !important;
+  color: #11151c !important;
+  box-shadow: 0 2px 9px rgba(20,32,64,.14), inset 0 1px 0 #fff !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-model-pill { color: #667083; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-model-pill:hover { color: #171b23; background: rgba(18,26,44,.05); border-color: var(--ai-line); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-voice-select {
+  background: #fff !important;
+  border-color: rgba(18,26,44,.12) !important;
+  color: #171b23;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-voice-select option { background: #fff; color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-icon-btn { color: #4d5666; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-icon-btn:hover { background: rgba(18,26,44,.06); border-color: var(--ai-line); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-welcome { color: #6d7484; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-welcome-title { color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-suggest {
+  background: rgba(255,255,255,.76);
+  border-color: rgba(18,26,44,.10);
+  color: #171b23;
+  box-shadow: inset 0 1px 0 #fff, 0 10px 24px -22px rgba(20,32,64,.28);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-suggest:hover { background: #fff; border-color: rgba(10,132,255,.42); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg.user .ai-bubble {
+  background: linear-gradient(135deg, #7fa8ff, #5c87ff) !important;
+  border-color: rgba(255,255,255,.7) !important;
+  box-shadow: 0 14px 30px -18px rgba(40,90,255,.5), inset 0 1px 0 rgba(255,255,255,.5);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg.assistant .ai-bubble {
+  background:
+    radial-gradient(120% 100% at 10% -20%, rgba(255,255,255,.98), transparent 46%),
+    rgba(255,255,255,.72) !important;
+  border-color: rgba(255,255,255,.92) !important;
+  box-shadow:
+    0 18px 44px -32px rgba(20,32,64,.30),
+    inset 0 1px 0 #fff !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg-actions button { color: rgba(23,27,35,.54); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg-actions button:hover { color: #171b23; background: rgba(18,26,44,.06); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-inline { background: rgba(18,26,44,.07); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-code { background: #f4f6fa; border-color: rgba(18,26,44,.10); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-code-head { background: rgba(18,26,44,.035); color: #687183; border-bottom-color: rgba(18,26,44,.08); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-tool-card {
+  background: linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.62)), rgba(255,255,255,.8);
+  border-color: rgba(18,26,44,.10);
+  box-shadow: 0 8px 24px -18px rgba(20,32,64,.28);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-think-time { color: rgba(23,27,35,.42); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-chip {
+  background: rgba(255,255,255,.72);
+  border-color: rgba(18,26,44,.09);
+  color: #667083;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-chip:hover { background: #fff; border-color: rgba(10,132,255,.32); color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-input-box {
+  border-color: rgba(18,26,44,.12) !important;
+  background:
+    radial-gradient(120% 90% at 12% -20%, rgba(255,255,255,.98), transparent 45%),
+    rgba(255,255,255,.76) !important;
+  box-shadow:
+    0 18px 44px -26px rgba(20,32,64,.30),
+    inset 0 1px 0 #fff !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-input-box:focus-within {
+  border-color: rgba(10,132,255,.56) !important;
+  box-shadow: 0 0 0 3px rgba(10,132,255,.10), inset 0 1px 0 #fff !important;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-mic-btn { color: #667083; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-mic-btn:hover { color: #171b23; background: rgba(18,26,44,.06); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-send-btn { color: #fff; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-footnote { color: #7a8292; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-voice-live {
+  background: rgba(255,255,255,.80);
+  border-color: rgba(18,26,44,.10);
+  color: #4d5666;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-voice-cancel { background: rgba(18,26,44,.06); color: #667083; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-voice-cancel:hover { background: rgba(18,26,44,.11); color: #171b23; }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg-menu {
+  background:
+    radial-gradient(120% 90% at 15% -20%, rgba(255,255,255,.98), transparent 50%),
+    rgba(255,255,255,.80);
+  border-color: rgba(18,26,44,.10);
+  box-shadow: 0 18px 45px -18px rgba(20,32,64,.35), inset 0 1px 0 #fff;
+}
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg-menu-item { color: rgba(23,27,35,.72); }
+body[data-mode="light"] #ai-modal-overlay .ai-shell.deepseek .ai-msg-menu-item:hover { background: rgba(18,26,44,.06); color: #171b23; }
+
+/* 安装档点击兜底：顶部玻璃条不在拖拽区，按钮自己也不当拖动区，
+   指针事件强制打开；hover 给反馈，避免“点了没反应”的观感。 */
+#ai-modal-overlay .ai-mode-switch,
+#ai-modal-overlay .ai-mode-switch button {
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+  pointer-events: auto !important;
+}
+#ai-modal-overlay .ai-mode-switch { position: relative; z-index: 9; }
+#ai-modal-overlay .ai-mode-switch button { cursor: pointer; }
+#ai-modal-overlay .ai-mode-switch button:hover {
+  color: #e8edf8;
+  background: rgba(255,255,255,.07);
+}
+body[data-mode="light"] #ai-modal-overlay .ai-mode-switch button:hover {
+  color: #171b23;
+  background: rgba(18,26,44,.06);
+}

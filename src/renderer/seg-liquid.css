@@ -1,0 +1,86 @@
+/* ============================================================
+   seg-liquid.css  —  通用分段控件「滑动玻璃拇指」
+   适用：.seg-group / .tabs（由 seg-liquid.js 自动加 .liq-seg）
+   只负责选中块的滑动与玻璃质感；轨道底色、文字颜色仍交给
+   各主题（theme-apple / glass-clear-unify / lan-fix 等），
+   避免一次性改掉全站配色。音乐/天气/资源分类/侧栏有各自滑块，
+   不会被本文件接管。
+   ============================================================ */
+
+#content .liq-seg { position: relative; }
+
+/* 按钮浮在滑动拇指之上 */
+#content .liq-seg > .liq-item {
+  position: relative;
+  z-index: 1;
+}
+
+/* 滑动玻璃拇指（深色材质：半透白玻璃 + 顶部高光 + 柔影） */
+.liq-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  opacity: 0;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, .32) 0%,
+    rgba(255, 255, 255, .15) 100%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .45),
+    inset 0 -1px 0 rgba(255, 255, 255, .08),
+    0 8px 18px -12px rgba(0, 0, 0, .72);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  transform: translate3d(0, 0, 0);
+  will-change: transform, width, height;
+}
+
+.liq-seg.liq-ready .liq-thumb {
+  transition:
+    transform .38s cubic-bezier(.25, .8, .25, 1),
+    width .38s cubic-bezier(.25, .8, .25, 1),
+    height .38s cubic-bezier(.25, .8, .25, 1),
+    opacity .2s ease;
+}
+
+/* 换行成多行的分段：拇指用大圆角矩形而不是全胶囊 */
+.liq-seg.liq-multi .liq-thumb { border-radius: 15px; }
+
+/* 浅色材质：白玻璃拇指 + 轻投影，文字仍由主题给深色 */
+html body[data-mode="light"] .liq-thumb {
+  background: linear-gradient(180deg, #ffffff 0%, #edf1f9 100%);
+  border-color: rgba(15, 23, 42, .08);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 10px rgba(20, 28, 48, .14);
+}
+
+/* 接管后，按钮自身的选中底色/描边/阴影全部让位给滑动拇指，
+   避免「按钮底色 + 拇指」叠成两块。文字颜色不在此覆盖，
+   以兼容 clear 材质白字、默认材质黑字、联机页白字等既有设计。
+   重复类名 + html/body 前缀用于压过 lan-fix / theme-apple 的
+   高优先级 !important 规则；本文件在 index.html 最后加载。 */
+html body #content .liq-seg.liq-seg > .liq-item.liq-item.active,
+html body #content .liq-seg.liq-seg > .liq-item.liq-item.on,
+html body #content .liq-seg.liq-seg > .liq-item.liq-item[aria-selected="true"],
+html body #content .liq-seg.liq-seg > .liq-item.liq-item[aria-pressed="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+  /* 拇指是浅玻璃，选中文字统一深色，避免 clear 材质白字压白块发虚 */
+  color: #14171d !important;
+  text-shadow: none !important;
+}
+
+/* 浅色材质下选中文字同样为深色（拇指为白玻璃） */
+html body[data-mode="light"] #content .liq-seg.liq-seg > .liq-item.active,
+html body[data-mode="light"] #content .liq-seg.liq-seg > .liq-item.on {
+  color: #14171d !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liq-seg.liq-ready .liq-thumb { transition: none; }
+}

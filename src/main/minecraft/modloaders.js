@@ -1,8 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const config = require('../config');
 const { mirrorUrl } = require('./mirror');
 const { downloadFile } = require('./downloader');
+const { listJavas, pickFor } = require('./java');
 
 /**
  * 获取 Forge 可用版本列表
@@ -31,7 +33,9 @@ async function installForge(mcVersion, forgeVersion, gameDir, javaPath, onProgre
   fs.mkdirSync(gameDir, { recursive: true });
 
   if (onProgress) onProgress({ step: '下载 Forge 安装器…', percent: 10 });
-  await downloadFile(mirrorUrl(installerUrl), installerFile, null);
+  await downloadFile(mirrorUrl(installerUrl), installerFile, null, undefined, (p) => {
+    if (onProgress) onProgress({ step: '下载 Forge 安装器…', percent: 10 + Math.round((p.percent || 0) * 0.2) });
+  }, { label: `Forge ${forgeVersion} 安装器`, log: true });
 
   if (onProgress) onProgress({ step: '运行 Forge 安装器…', percent: 30 });
   await runJar(javaPath, [installerFile, '--installClient', '--gameDir', gameDir], gameDir, onProgress, 30, 90);
@@ -71,7 +75,9 @@ async function installNeoForge(mcVersion, neoVersion, gameDir, javaPath, onProgr
   fs.mkdirSync(gameDir, { recursive: true });
 
   if (onProgress) onProgress({ step: '下载 NeoForge 安装器…', percent: 10 });
-  await downloadFile(installerUrl, installerFile, null);
+  await downloadFile(installerUrl, installerFile, null, undefined, (p) => {
+    if (onProgress) onProgress({ step: '下载 NeoForge 安装器…', percent: 10 + Math.round((p.percent || 0) * 0.2) });
+  }, { label: `NeoForge ${neoVersion} 安装器`, log: true });
 
   if (onProgress) onProgress({ step: '运行 NeoForge 安装器…', percent: 30 });
   await runJar(javaPath, [installerFile, '--installClient', '--gameDir', gameDir], gameDir, onProgress, 30, 90);
@@ -146,9 +152,55 @@ function runJar(javaPath, args, cwd, onProgress, fromPct, toPct) {
   });
 }
 
+/**
+ * 整合包导入后自动安装其声明的加载器。
+ * 成功返回 { versionId, error: '' }；失败返回 { versionId: '', error: 原因 }，
+ * 由调用方保留已导入的文件并提示玩家手动安装，不要静默失败。
+ * @param {object} info installMrpack 的返回值
+ * @param {(p:object)=>void} [onProgress]
+ * @param {()=>Promise<any>} [prepareBase] 可选：先下载原版游戏文件
+ */
+async function installForPack(info, onProgress, prepareBase) {
+  const { versionId: mcVersion, modLoader, loaderVersion, gameDir } = info || {};
+  if (!mcVersion || !loaderVersion || !modLoader || modLoader === 'vanilla') {
+    return { versionId: '', error: '' };
+  }
+  const progress = (p) => { if (onProgress) onProgress(p); };
+  try {
+    if (prepareBase) {
+      progress({ step: '下载原版游戏文件…', percent: 2 });
+      await prepareBase();
+    }
+    let javaPath = config.get('javaPath') || '';
+    if (!javaPath && (modLoader === 'forge' || modLoader === 'neoforge')) {
+      const picked = pickFor(mcVersion, await listJavas());
+      javaPath = (picked && picked.path) || '';
+      if (!javaPath) throw new Error('安装加载器需要 Java，请先在设置里下载或指定 Java');
+    }
+    progress({ step: `安装 ${modLoader} ${loaderVersion}…`, percent: 10 });
+    let id;
+    if (modLoader === 'forge') {
+      id = await installForge(mcVersion, loaderVersion, gameDir, javaPath, onProgress);
+    } else if (modLoader === 'neoforge') {
+      id = await installNeoForge(mcVersion, loaderVersion, gameDir, javaPath, onProgress);
+    } else if (modLoader === 'fabric') {
+      id = await installFabric(mcVersion, loaderVersion, gameDir, onProgress);
+    } else if (modLoader === 'quilt') {
+      id = await installQuilt(mcVersion, loaderVersion, gameDir, onProgress);
+    } else {
+      throw new Error(`${modLoader} 加载器暂不支持自动安装`);
+    }
+    progress({ step: '加载器安装完成', percent: 100 });
+    return { versionId: id || '', error: '' };
+  } catch (e) {
+    return { versionId: '', error: (e && e.message) || String(e) };
+  }
+}
+
 module.exports = {
   getForgeVersions, installForge,
   getNeoForgeVersions, installNeoForge,
   getFabricLoaders, installFabric,
   getQuiltLoaders, installQuilt,
+  installForPack,
 };

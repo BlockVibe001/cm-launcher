@@ -354,15 +354,16 @@ const ACCENTS = [
 function loadFeatureScripts() {
   const files = [
     'feat-hooks.js', 'feat_crash.js', 'feat_perf.js', 'feat_search.js', 'feat_share.js',
-    'feat_theme.js', 'feat_disclaimer.js', 'feat_onboard.js', 'feat_skin.js', 'feat_update.js', 'feat_server.js',
-    'feat_backup.js', 'feat_tools.js',
+    'feat_theme.js', 'feat_setup.js', 'feat_disclaimer.js', 'feat_onboard.js', 'feat_skin.js', 'feat_update.js', 'feat_server.js',
+    'feat_backup.js', 'feat_tools.js', 'feat_weather.js', 'feat_music.js', 'feat_more.js', 'feat_plugins.js', 'feat_ai.js',
   ];
   let i = 0;
   const next = () => {
     const f = files[i++];
     if (!f) return;
     const s = document.createElement('script');
-    s.src = f;
+    // file:// 下 Chromium 仍可能用 Code Cache 缓存旧功能脚本，开发期每次启动带时间戳绕过
+    s.src = f + '?v=' + (window.__NEBULA_BOOT_TS || (window.__NEBULA_BOOT_TS = Date.now()));
     s.onload = next;
     s.onerror = next; // 单个扩展失败不影响其余功能
     document.body.appendChild(s);
@@ -374,6 +375,18 @@ function loadFeatureScripts() {
 
 async function init() {
   state.config = await api.configGetAll();
+  // 语言以配置为准（localStorage 被清、换机器时依然沿用设置）；缓存与配置不一致就同步并重载一次
+  if (window.i18n && state.config.language) {
+    const want = state.config.language;
+    const usable = want === 'auto' || window.i18n.supported.indexOf(want) >= 0;
+    let stored = 'auto';
+    try { stored = localStorage.getItem('cm_lang') || 'auto'; } catch (e) { /* ignore */ }
+    if (usable && stored !== want) {
+      try { localStorage.setItem('cm_lang', want); } catch (e) { /* ignore */ }
+      location.reload();
+      return;
+    }
+  }
   applyNotifyOffset(state.config.notifyOffsetY);
   applyTheme();
   bindWindowControls();
@@ -433,16 +446,16 @@ async function init() {
     state.updateInfo = uv;
     const foot = $('foot-status');
     if (foot) {
-      foot.title = `星云启动器 Nebula Launcher v${uv.version}${uv.portable ? '（免安装版）' : ''} · 点这里检查更新`;
+      foot.title = `星云启动器 Nebula Launcher v${padVer(uv.version)}${uv.portable ? '（免安装版）' : ''} · 点这里检查更新`;
       foot.onclick = openUpdateSettings;
       const ver = $('foot-ver');
-      if (ver) ver.textContent = `v${uv.version} · 运行正常`;
+      if (ver) ver.textContent = `v${padVer(uv.version)} · 运行正常`;
     }
     // 首页冷启动时先渲染，真实 app 版本回来后再把更新日志与页脚版本补成实际版本
     const logVersion = $('changelog-version');
-    if (logVersion) logVersion.textContent = `更新日志 v${uv.version}`;
+    if (logVersion) logVersion.textContent = `更新日志 v${padVer(uv.version)}`;
     const homeFoot = $('home-foot-ver');
-    if (homeFoot) homeFoot.textContent = `v${uv.version}`;
+    if (homeFoot) homeFoot.textContent = `v${padVer(uv.version)}`;
     const logBody = $('changelog-content');
     if (logBody && APP_CHANGELOG.some((x) => x.version === uv.version)) {
       logBody.innerHTML = changelogBodyHtml(uv.version);
@@ -496,8 +509,8 @@ function applyGlass() {
   const ui = state.config.ui || {};
   const mat = GlassMotion.materialOf(ui.glassMaterial);
   let g = glassLevelOf(ui);
-  // 「自动」开启且窗口失焦时收一点，省电、不抢眼
-  if (ui.glassAuto !== false && document.body.dataset.focus === '0') g = Math.max(0, g - 18);
+  // 「自动」开启且窗口失焦时轻微收一点通透度省电；幅度要小，避免一切窗就从清玻璃变磨砂
+  if (ui.glassAuto !== false && document.body.dataset.focus === '0') g = Math.max(0, g - 8);
   document.body.style.setProperty('--g', String(g / 100));
   document.body.style.setProperty('--glass-blur-k', String(mat.blurK));
   document.body.style.setProperty('--glass-blur-base', `${mat.blurBase == null ? 14 : mat.blurBase}px`);
@@ -682,11 +695,11 @@ function openSplashStudio(initialId) {
     <div class="modal" style="width:min(880px,94vw);max-height:92vh;display:flex;flex-direction:column">
       <div class="modal-title">动画工作室</div>
       <div style="font-size:12.5px;color:var(--text-dim);line-height:1.7;margin:6px 0 12px">
-        时间轴负责整段启动动画的效果，图层负责文字和图片素材；图层用 2–8 个关键帧控制位置、缩放和透明度。默认主题只读，可以「另存为新主题」。
+        时间轴负责整段启动动画的效果，图层负责文字和图片素材；图层用 2–8 个关键帧控制位置、缩放和透明度。默认主题只读：直接编辑后点「保存」会自动另存为你的新主题，加图片时也会先自动创建主题。
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <select class="input" id="studio-theme" style="max-width:260px"></select>
-        <input class="input" id="studio-name" maxlength="32" placeholder="新主题名称" style="max-width:200px">
+        <input class="input" id="studio-name" maxlength="32" placeholder="留空自动命名，如：我的动画" style="max-width:220px">
         <button class="btn sm" id="studio-create" type="button">另存为新主题</button>
         <button class="btn sm" id="studio-open" type="button">预览动画</button>
         <button class="btn sm primary" id="studio-save" type="button">保存</button>
@@ -711,7 +724,7 @@ function openSplashStudio(initialId) {
       </div>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
         <button class="btn sm" id="studio-add" type="button">＋ 加一个时间点</button>
-        <span class="hint-text">时间轴与关键帧 0–8000 ms；默认主题不能直接保存。</span>
+        <span class="hint-text">时间轴与关键帧 0–8000 ms；默认主题点保存会自动另存为新主题。</span>
         <button class="btn sm" id="studio-close" type="button" style="margin-left:auto">关闭</button>
       </div>
     </div>`;
@@ -1013,7 +1026,7 @@ function openSplashStudio(initialId) {
   }
 
   async function pickLayerImage(ly) {
-    if (currentId === 'default') { hint('默认主题只读，请先填写名称并点「另存为新主题」'); return; }
+    if (currentId === 'default' && !(await ensureWritableTheme())) return;
     if (typeof api.splashAddAsset !== 'function') { hint('当前外壳不支持添加图片素材'); return; }
     try {
       const r = await api.splashAddAsset(currentId);
@@ -1028,7 +1041,7 @@ function openSplashStudio(initialId) {
   }
 
   async function addImageLayer() {
-    if (currentId === 'default') { hint('默认主题只读，请先新建主题再加图片'); return; }
+    if (currentId === 'default' && !(await ensureWritableTheme())) return;
     if (typeof api.splashAddAsset !== 'function') { hint('当前外壳不支持添加图片素材'); return; }
     try {
       const r = await api.splashAddAsset(currentId);
@@ -1075,6 +1088,11 @@ function openSplashStudio(initialId) {
       if (!Array.isArray(scene.timeline)) scene.timeline = [];
       if (!Array.isArray(scene.layers)) scene.layers = [];
       scene.layers.forEach((ly) => { if (!Array.isArray(ly.keys)) ly.keys = []; });
+      // 内置默认主题本身没有时间轴：首次打开给一份可直接预览的示例（仅在内存里，
+      // 不会写回只读的默认主题；用户点保存时会自动另存为自己的主题）。
+      if (id === 'default' && !scene.timeline.length && !scene.layers.length) {
+        scene.timeline = JSON.parse(JSON.stringify(SPLASH_TEMPLATES[0].timeline));
+      }
       resetStage();
       renderRows();
       renderLayers();
@@ -1087,7 +1105,9 @@ function openSplashStudio(initialId) {
 
   async function saveScene() {
     if (currentId === 'default') {
-      hint('默认主题是只读的，请先填写名称并点「另存为新主题」');
+      // 默认主题只读：保存即自动另存（名称留空会自动生成），createTheme 已把当前 scene 落盘
+      const created = await createTheme();
+      if (created) hint(`已另存为「${created.name}」并保存，重启启动器后生效。`);
       return;
     }
     try {
@@ -1106,8 +1126,11 @@ function openSplashStudio(initialId) {
   }
 
   async function createTheme() {
-    const name = q('studio-name').value.trim();
-    if (!name) { hint('请先填写新主题名称'); return; }
+    const inputName = q('studio-name').value.trim();
+    // 名称留空也能一键另存：自动生成带日期时间的名字，避免用户卡在“先起名”这一步
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const name = inputName || `我的动画 ${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     try {
       const r = await api.splashCreateTheme({ name, baseId: currentId, scene });
       if (!r || !r.ok) throw new Error((r && r.error) || '创建失败');
@@ -1118,9 +1141,18 @@ function openSplashStudio(initialId) {
       await loadThemes(r.id);
       await bindSplashSettings();
       hint(`已新建「${r.name}」并设为当前主题。重启后生效。`);
+      return r;
     } catch (e) {
       hint('新建失败：' + e.message);
+      return null;
     }
+  }
+
+  // 图片等素材必须复制进可写主题目录：默认只读主题下先自动另存，成功后再继续原操作
+  async function ensureWritableTheme() {
+    if (currentId !== 'default') return true;
+    const created = await createTheme();
+    return !!created;
   }
 
   q('studio-theme').onchange = () => loadScene(q('studio-theme').value);
@@ -1278,11 +1310,11 @@ function bindUiPrefs() {
 /* ---------- 液态玻璃：0–100 连续滑杆 ---------- */
 
 function glassHint(n) {
-  if (n <= 0) return '完全不透明，背景被整个挡住，文字最锐利';
-  if (n < 30) return '厚实的磨砂玻璃，几乎看不见背后';
-  if (n < 70) return '标准的液态玻璃：能隐约看见背景，但不抢文字';
-  if (n < 100) return '清透玻璃：背景柔和可辨，玻璃底、亮边和模糊都还在（苹果「透明」档就是这个区间）';
-  return '极致通透：仍保留一层很薄的玻璃底和基础模糊，不会把背景原样放进来';
+  if (n <= 0) return '近实心面板：几乎不透背景，文字最锐利，也最省性能';
+  if (n < 30) return '微透玻璃：只有很淡的背景透出，整体仍偏厚实';
+  if (n < 70) return '标准液态玻璃：背景柔化成色团，棱边和顶部反光都在，但不抢文字';
+  if (n < 100) return '清透玻璃：玻璃底更薄、模糊更轻，背景轮廓能透出来，亮边依旧托住层次';
+  return '最通透：只剩一层薄玻璃底与棱边高光，背景清晰可辨，文字仍有底色衬托';
 }
 
 function bindGlassSlider() {
@@ -2158,7 +2190,709 @@ function readAIChatConfig() {
   return ai;
 }
 
+const AIMOD_CN_NAMES = Object.freeze({
+  'fabric-api': '基础前置',
+  sodium: '钠 · 渲染优化',
+  iris: '光影加载器',
+  'iris-shaders': '光影加载器',
+  'cloth-config': '配置库',
+  entityculling: '实体剔除优化',
+  ferritecore: '铁氧体核心 · 内存优化',
+  modmenu: '模组菜单',
+  appleskin: '苹果皮 · 食物信息',
+  jade: '玉 · 方块信息',
+  jei: '物品管理器',
+  rei: '物品管理器',
+  'roughly-enough-items': '物品管理器',
+  create: '机械动力',
+  'create-fabric': '机械动力 Fabric',
+  createaddition: '机械动力：工艺与附加',
+  'create-steam-n-rails': '机械动力：蒸汽与铁路',
+  'farmers-delight': '农夫乐事',
+  twilightforest: '暮色森林',
+  aether: '天境',
+  botania: '植物魔法',
+  mekanism: '通用机械',
+  immersiveengineering: '沉浸工程',
+  ae2: '应用能源 2',
+  storagedrawers: '储物抽屉',
+  journeymap: '旅行地图',
+  'xaeros-minimap': 'Xaero 小地图',
+  'xaeros-world-map': 'Xaero 世界地图',
+  lithium: '锂 · 性能优化',
+  starlight: '星光 · 光照优化',
+  indium: '铟 · 渲染兼容',
+  'architectury-api': '架构 API',
+  geckolib: '动画库',
+  patchouli: '帕秋莉手册',
+  curios: '饰品栏 API',
+  immediatelyfast: '即时渲染优化',
+  modernfix: '现代修复',
+});
+
+function aiModCn(slug) {
+  return AIMOD_CN_NAMES[String(slug || '').toLowerCase()] || '';
+}
+
+function aiCount(n) {
+  n = Number(n) || 0;
+  if (n >= 1e8) return (n / 1e8).toFixed(1).replace(/\.0$/, '') + '亿';
+  if (n >= 1e4) return (n / 1e4).toFixed(1).replace(/\.0$/, '') + '万';
+  return n.toLocaleString();
+}
+
+function aiPlanName(x) {
+  const cn = aiModCn(x && (x.slug || x.id || x.projectId));
+  const name = (x && (x.name || x.projectId)) || '';
+  return cn ? `${name}（${cn}）` : name;
+}
+
+const aiProjectMetaCache = new Map();
+async function aiGetProjectMeta(projectId) {
+  const key = String(projectId || '');
+  if (!key) return null;
+  if (aiProjectMetaCache.has(key)) return aiProjectMetaCache.get(key);
+  let meta = null;
+  try { meta = await api.mrProject(key); } catch (e) {}
+  aiProjectMetaCache.set(key, meta);
+  return meta;
+}
+
+async function aiResolveModPlan(projectId, version, load, seen = new Set(), depth = 0, pinVersionId = '') {
+  if (!projectId || depth > 4 || seen.has(projectId)) return [];
+  seen.add(projectId);
+  const [versions, meta] = await Promise.all([
+    api.mrVersions(projectId, version, load),
+    aiGetProjectMeta(projectId),
+  ]);
+  const v = (versions || []).find((x) => pinVersionId && x.id === pinVersionId) || (versions || [])[0];
+  const label = (meta && meta.title) || projectId;
+  if (!v) throw new Error(`「${label}」没有 ${version || '当前版本'} / ${load || '当前加载器'} 的文件`);
+  const file = (v.files || []).find((f) => f.primary) || (v.files || [])[0];
+  if (!file) throw new Error(`「${label}」的版本没有可下载文件`);
+  const deps = (v.dependencies || []).filter((d) => {
+    const pid = String(d.project_id || '').trim();
+    return d.dependency_type === 'required' && pid && !seen.has(pid);
+  });
+  const plan = [];
+  for (const dep of deps) {
+    plan.push(...await aiResolveModPlan(String(dep.project_id || ''), version, load, seen, depth + 1, String(dep.version_id || '')));
+  }
+  plan.push({ projectId, name: label, slug: (meta && meta.slug) || '', icon: (meta && meta.icon) || '', version: v, file });
+  return plan;
+}
+
+function createAiModAssistant(initialQuery = '', opts = {}) {
+  const inline = !!opts.inline;
+  const inst = currentInstanceOf((state.config && state.config.instances) || {}, state.selectedInstance || state.currentInstanceId);
+  const gdir = (inst && instGameDir(inst)) || (state.config && state.config.gameDir) || '';
+  const baseVer = inst ? mcVerOf(inst.versionId) : '';
+  const baseLoader = (inst && (inst.modLoader || inst.loader)) || '';
+  const loader = baseLoader && baseLoader !== 'vanilla' ? baseLoader : 'fabric';
+  let results = [];
+  let total = 0;
+  let lastQuery = '';
+  let loadingMore = false;
+  let busy = false;
+  let activeCat = '';
+  let searchSeq = 0;
+
+  const root = inline ? ce('div', 'aimod-inline') : ce('div', 'aimod-overlay');
+  if (!inline) root.id = 'aimod-overlay';
+  root.innerHTML = `
+    <div class="aimod-shell" role="dialog" aria-modal="${inline ? 'false' : 'true'}" aria-label="星云 AI 模组助手">
+      <section class="aimod-main">
+        <header class="aimod-top">
+          <div class="aimod-brand">
+            <div class="aimod-logo">✦</div>
+            <div>
+              <div class="aimod-brand-title">星云 AI <span>模组助手</span></div>
+              <div class="aimod-instance">${inst ? escapeHtml((inst.name || '当前实例') + ' · ' + (baseVer || 'Java 版本未配置') + (baseLoader ? ' · ' + escapeHtml(baseLoader) : '')) : '还没有游戏实例'}</div>
+            </div>
+          </div>
+          <div class="aimod-top-actions">
+            <button class="aimod-glassbtn" id="aimod-glassbtn" type="button" title="液态玻璃预览，点一下开关" aria-pressed="false">◐ 玻璃</button>
+            ${inline || !opts.withComposer ? '' : `<button class="aimod-min" id="aimod-min" type="button" title="最小化，安装继续">—</button>`}
+            <button class="aimod-x" id="aimod-close" type="button" aria-label="${inline ? '返回对话' : '关闭'}">${inline ? '←' : '✕'}</button>
+          </div>
+        </header>
+        <div class="aimod-search">
+          <div class="aimod-searchrow">
+            <span class="aimod-searchico">⌕</span>
+            <input class="aimod-q" id="aimod-q" placeholder="搜索模组，比如 Sodium、钠、农夫乐事…" value="${escapeHtml(initialQuery)}" spellcheck="false">
+            <button class="aimod-searchbtn" id="aimod-go" type="button">搜索</button>
+          </div>
+          <div class="aimod-filters">
+            <label class="aimod-filter">版本<input id="aimod-version" value="${escapeHtml(baseVer)}" placeholder="1.20.1"></label>
+            <label class="aimod-filter">加载器
+              <select id="aimod-loader">
+                <option value="">全部</option>
+                <option value="fabric" ${loader === 'fabric' ? 'selected' : ''}>Fabric</option>
+                <option value="forge" ${loader === 'forge' ? 'selected' : ''}>Forge</option>
+                <option value="quilt" ${loader === 'quilt' ? 'selected' : ''}>Quilt</option>
+                <option value="neoforge" ${loader === 'neoforge' ? 'selected' : ''}>NeoForge</option>
+              </select>
+            </label>
+            <div class="aimod-cats" id="aimod-cats">
+              <button class="aimod-chip on" data-cat="" type="button">全部</button>
+              <button class="aimod-chip" data-cat="optimization" type="button">优化</button>
+              <button class="aimod-chip" data-cat="technology" type="button">科技</button>
+              <button class="aimod-chip" data-cat="magic" type="button">魔法</button>
+              <button class="aimod-chip" data-cat="adventure" type="button">冒险</button>
+              <button class="aimod-chip" data-cat="decoration" type="button">装饰</button>
+            </div>
+            <select class="aimod-sort" id="aimod-sort">
+              <option value="relevance">相关性</option>
+              <option value="downloads">下载最多</option>
+              <option value="follows">收藏最多</option>
+            </select>
+          </div>
+        </div>
+        <div class="aimod-results" id="aimod-results">
+          <div class="aimod-empty">输入名字，星云会去 Modrinth 找；也可以直接点下面的「优化 / 科技」。</div>
+        </div>
+      </section>
+      <aside class="aimod-aside">
+        <div class="aimod-aside-head">
+          <div class="aimod-avatar">✦</div>
+          <div class="aimod-aside-title"><b>星云</b><span>模组安装助手</span></div>
+          <i class="aimod-online" title="在线"></i>
+        </div>
+        <div class="aimod-bubble" id="aimod-bubble">先告诉我想要什么模组，我会检查版本、加载器和必需前置，再等你允许后装进去。</div>
+        <div class="aimod-steps" id="aimod-steps">
+          <div class="aimod-step" data-step="1"><i>1</i><span>读取当前实例</span></div>
+          <div class="aimod-step" data-step="2"><i>2</i><span>匹配版本 / 加载器</span></div>
+          <div class="aimod-step" data-step="3"><i>3</i><span>检查必需前置</span></div>
+          <div class="aimod-step" data-step="4"><i>4</i><span>等你确认</span></div>
+          <div class="aimod-step" data-step="5"><i>5</i><span>下载到 mods</span></div>
+        </div>
+        <div class="aimod-log" id="aimod-log"></div>
+        <div class="aimod-aside-foot">
+          <button class="aimod-doctor" id="aimod-doctor" type="button">检查已装模组</button>
+          <div class="aimod-hint">只安装你确认的模组；装错可让星云撤回上一次 AI 安装。</div>
+        </div>
+        ${opts.withComposer ? `
+        <footer class="aimod-chatbar">
+          <div class="aimod-chatlog" id="aimod-chatlog"></div>
+          <div class="aimod-chatinput-row">
+            <button class="aimod-mic" id="aimod-mic" type="button" title="语音输入">🎙</button>
+            <textarea class="aimod-chatinput" id="aimod-chatinput" rows="1" placeholder="问星云，或输入模组名…"></textarea>
+            <button class="aimod-send" id="aimod-send" type="button">发送</button>
+          </div>
+        </footer>` : ''}
+      </aside>
+    </div>
+  `;
+  if (inline) {
+    if (opts.host) opts.host.appendChild(root);
+  } else {
+    document.body.appendChild(root);
+  }
+
+  const setBubble = (text) => {
+    const el = $('aimod-bubble');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove('aimod-pop');
+    void el.offsetWidth;
+    el.classList.add('aimod-pop');
+  };
+  const log = (text, tone = '') => {
+    const el = $('aimod-log');
+    if (!el) return;
+    const line = ce('div', 'aimod-log-line' + (tone ? ' ' + tone : ''));
+    line.textContent = text;
+    el.appendChild(line);
+    el.scrollTop = el.scrollHeight;
+  };
+  const setStep = (n, state = 'active') => {
+    const el = document.querySelector(`#aimod-steps [data-step="${n}"]`);
+    if (!el) return;
+    el.classList.remove('active', 'done');
+    if (state) el.classList.add(state);
+    if (opts.onStep) { try { opts.onStep({ n, state }); } catch (e) {} }
+  };
+  const fail = (text) => {
+    setBubble(text);
+    log(text, 'bad');
+    toast(text, true);
+  };
+  const close = () => {
+    if (busy) {
+      toast('正在安装，先等它跑完再关', true);
+      return;
+    }
+    try {
+      if (opts.onClose) opts.onClose();
+    } finally {
+      if (!inline) {
+        try { root.remove(); } catch (e) {}
+        document.removeEventListener('keydown', esc);
+      }
+      try { document.body.removeAttribute('data-aimod-glass'); } catch (e) {}
+    }
+  };
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  const minimize = () => {
+    if (inline) return;
+    root.style.display = 'none';
+    if (opts.onMinimize) opts.onMinimize();
+  };
+  const restore = () => {
+    root.style.display = 'flex';
+    if (opts.onRestore) opts.onRestore();
+  };
+  if (!inline) {
+    document.addEventListener('keydown', esc);
+    root.addEventListener('click', (e) => { if (e.target === root) close(); });
+    const minBtn = $('aimod-min');
+    if (minBtn) minBtn.onclick = (e) => { e.stopPropagation(); minimize(); };
+  }
+  $('aimod-close').onclick = close;
+
+  /* 液态玻璃预览：不依赖第三方库，纯 CSS 折射高光 + 指针跟随 */
+  const shell = root.querySelector('.aimod-shell');
+  const glassBtn = $('aimod-glassbtn');
+  const GLASS_KEY = 'aimodGlass';
+  let glassOn = true;
+  try { if (localStorage.getItem(GLASS_KEY) === '0') glassOn = false; } catch (e) {}
+  const syncGlass = (on) => {
+    if (!shell) return;
+    shell.classList.toggle('aimod-glass', on);
+    try { document.body.setAttribute('data-aimod-glass', on ? '1' : '0'); } catch (e) {}
+    if (glassBtn) {
+      glassBtn.classList.toggle('on', on);
+      glassBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      glassBtn.textContent = on ? '◉ 玻璃' : '◐ 玻璃';
+      glassBtn.title = on ? '液态玻璃已开，点一下关闭' : '液态玻璃预览，点一下开关';
+    }
+    if (on) {
+      shell.style.setProperty('--aimod-gx', '72%');
+      shell.style.setProperty('--aimod-gy', '8%');
+    }
+  };
+  syncGlass(glassOn);
+  if (glassBtn) {
+    glassBtn.onclick = (e) => {
+      e.stopPropagation();
+      glassOn = !glassOn;
+      syncGlass(glassOn);
+      try { localStorage.setItem(GLASS_KEY, glassOn ? '1' : '0'); } catch (err) {}
+    };
+  }
+  if (shell) {
+    shell.addEventListener('pointermove', (e) => {
+      if (!glassOn) return;
+      const r = shell.getBoundingClientRect();
+      shell.style.setProperty('--aimod-gx', `${Math.round(((e.clientX - r.left) / r.width) * 100)}%`);
+      shell.style.setProperty('--aimod-gy', `${Math.round(((e.clientY - r.top) / r.height) * 100)}%`);
+    }, { passive: true });
+  }
+
+  const ask = (title, desc, deps = []) => new Promise((resolve) => {
+    const bubble = $('aimod-bubble');
+    if (!bubble) return resolve(false);
+    const depBox = deps.length ? `<div class="aimod-deps"><div class="aimod-deps-title">需要先安装的必需前置</div>${deps.map((d) => `<div class="aimod-dep"><span>◆</span><b>${escapeHtml(aiPlanName(d))}</b><em>必需</em></div>`).join('')}</div>` : '';
+    bubble.innerHTML = `<div class="aimod-perm"><b>${escapeHtml(title)}</b><p>${escapeHtml(desc)}</p>${depBox}<div class="aimod-perm-actions"><button class="aimod-yes" type="button">允许</button><button class="aimod-no" type="button">取消</button></div></div>`;
+    const done = (ok) => {
+      bubble.textContent = ok ? '已允许，开始安装。' : '已取消，没有改动 mods 目录。';
+      resolve(ok);
+    };
+    bubble.querySelector('.aimod-yes').onclick = () => done(true);
+    bubble.querySelector('.aimod-no').onclick = () => done(false);
+  });
+
+  const cardHtml = (m) => {
+    const name = escapeHtml(m.name || m.slug || m.id || '未命名模组');
+    const cn = aiModCn(m.slug || m.id);
+    const slug = escapeHtml(m.slug || m.id || '');
+    const summary = escapeHtml((m.summary || '没有简介').slice(0, 180));
+    const icon = m.icon ? `<img src="${escapeHtml(m.icon)}" loading="lazy" onerror="this.style.display='none'">` : '<span>🧩</span>';
+    const cats = (m.categories || []).slice(0, 3).map((c) => `<span>${escapeHtml(c)}</span>`).join('');
+    return `<article class="aimod-card">
+      <div class="aimod-icon">${icon}</div>
+      <div class="aimod-info">
+        <div class="aimod-name">${name}${cn ? `<span class="aimod-cn">（${escapeHtml(cn)}）</span>` : ''}<em>${slug}</em><span class="aimod-mark">M</span></div>
+        <div class="aimod-desc">${summary}</div>
+        <div class="aimod-meta"><span class="aimod-tags">${cats || '<span>模组</span>'}</span><span>⬇ ${aiCount(m.downloadCount)}</span><span>♥ ${aiCount(m.follows)}</span></div>
+      </div>
+      <div class="aimod-card-actions">
+        <button class="aimod-install" type="button" data-install="${escapeHtml(m.projectId || m.id || '')}">安装</button>
+        <button class="aimod-detail" type="button" data-detail="${escapeHtml(m.slug || m.id || '')}">详情</button>
+      </div>
+    </article>`;
+  };
+
+  const render = () => {
+    const box = $('aimod-results');
+    if (!box) return;
+    let list = results.slice();
+    if (activeCat) list = list.filter((m) => (m.categories || []).includes(activeCat));
+    const sort = $('aimod-sort') && $('aimod-sort').value;
+    if (sort === 'downloads') list.sort((a, b) => (b.downloadCount || 0) - (a.downloadCount || 0));
+    if (sort === 'follows') list.sort((a, b) => (b.follows || 0) - (a.follows || 0));
+    if (!list.length) {
+      box.innerHTML = `<div class="aimod-empty">没有找到匹配的模组。换个名字，或把版本 / 加载器改成「全部」再试。</div>`;
+      return;
+    }
+    const countText = activeCat ? `筛选后 ${list.length} 个` : (!lastQuery ? `热门 · 已显示 ${list.length}` : `共 ${total || list.length} 个 · 已显示 ${list.length}`);
+    box.innerHTML = `<div class="aimod-section-title"><span>${lastQuery ? '搜索结果' : '热门模组'}</span><em>${countText}</em></div>` + list.map(cardHtml).join('')
+      + (!activeCat && total > results.length ? `<button class="aimod-more" id="aimod-more" type="button">${lastQuery ? `加载更多（${results.length} / ${total}）` : '加载更多热门'}</button>` : '');
+    box.querySelectorAll('[data-install]').forEach((btn) => {
+      btn.onclick = () => install(btn.dataset.install, btn);
+    });
+    box.querySelectorAll('[data-detail]').forEach((btn) => {
+      btn.onclick = () => api.openUrl(`https://modrinth.com/mod/${encodeURIComponent(btn.dataset.detail)}`);
+    });
+    const more = $('aimod-more');
+    if (more) more.onclick = loadMore;
+  };
+
+  const loadMore = async () => {
+    if (loadingMore) return;
+    const seq = searchSeq;
+    const query = ($('aimod-q') && $('aimod-q').value.trim()) || '';
+    const version = ($('aimod-version') && $('aimod-version').value.trim()) || '';
+    const load = ($('aimod-loader') && $('aimod-loader').value) || '';
+    const btn = $('aimod-more');
+    loadingMore = true;
+    if (btn) { btn.disabled = true; btn.textContent = '加载中…'; }
+    try {
+      const page = await api.mrSearchPage(query, version, load, 'mod', results.length);
+      if (seq !== searchSeq) return;
+      const items = Array.isArray(page && page.items) ? page.items : [];
+      total = Number(page && page.total) || total;
+      const seen = new Set(results.map((m) => String(m.projectId || m.id || '')));
+      for (const item of items) {
+        const id = String(item.projectId || item.id || '');
+        if (id && !seen.has(id)) { seen.add(id); results.push(item); }
+      }
+      render();
+    } catch (e) {
+      log('加载更多失败：' + aiErrorText(e), 'bad');
+      if (btn) { btn.disabled = false; btn.textContent = '重试加载更多'; }
+    } finally {
+      loadingMore = false;
+    }
+  };
+
+  const withTimeout = (promise, ms, message) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+  ]);
+  const search = async () => {
+    const seq = ++searchSeq;
+    const query = ($('aimod-q') && $('aimod-q').value.trim()) || '';
+    const version = ($('aimod-version') && $('aimod-version').value.trim()) || '';
+    const load = ($('aimod-loader') && $('aimod-loader').value) || '';
+    const box = $('aimod-results');
+    if (box) box.innerHTML = '<div class="aimod-empty">正在 Modrinth 搜索…</div>';
+    setBubble('正在匹配版本和加载器，然后去 Modrinth 找。');
+    setStep(2);
+    if (!query && !activeCat) {
+      // 空搜索也让 Modrinth 返回热门列表，和参考界面一样先给可点的结果。
+    }
+    try {
+      lastQuery = query;
+      const page = await withTimeout(
+        api.mrSearchPage(query, version, load, 'mod', 0),
+        15000,
+        '搜索超时：Modrinth 15 秒没返回，可能是网络或镜像卡住了，点「搜索」重试。',
+      );
+      if (seq !== searchSeq) return;
+      results = Array.isArray(page && page.items) ? page.items : [];
+      total = Number(page && page.total) || results.length;
+      setStep(2, 'done');
+      const empty = !query;
+      setBubble(results.length
+        ? (empty ? `先给你 ${results.length} 个热门模组；也可以直接搜名字，我会检查前置。` : `找到 ${total} 个结果，先展示前 ${results.length} 个。点「安装」前我会检查前置。`)
+        : '没搜到，换个名字试试。');
+      render();
+    } catch (e) {
+      if (seq !== searchSeq) return;
+      setStep(2, 'failed');
+      fail(aiErrorText(e));
+    }
+  };
+
+  const install = async (projectId, button) => {
+    if (busy) return;
+    const project = results.find((m) => String(m.projectId || m.id) === String(projectId));
+    if (!project) return;
+    const titleName = aiPlanName({ name: project.name, slug: project.slug || project.id });
+    if (!gdir) return fail('还没有游戏目录，先去「版本」页装一个实例。');
+    busy = true;
+    if (opts.onBusy) opts.onBusy(true, `正在安装「${titleName}」…`);
+    if (button) { button.disabled = true; button.textContent = '检查中…'; }
+    setBubble(`正在检查「${titleName}」需要的版本和前置。`);
+    setStep(3);
+    log(`检查 ${titleName} 的必需前置…`);
+    try {
+      const version = ($('aimod-version') && $('aimod-version').value.trim()) || '';
+      const load = ($('aimod-loader') && $('aimod-loader').value) || '';
+      if (!version) throw new Error('先在「版本」框填当前实例的 Minecraft 版本（例如 1.20.1），避免装到不匹配的版本。');
+      if (!load) throw new Error('先在「加载器」选当前实例的加载器（Fabric / Forge / Quilt / NeoForge）。');
+      const plan = await withTimeout(
+        aiResolveModPlan(String(projectId), version, load),
+        20000,
+        '检查前置超时：Modrinth 20 秒没返回，点「重试」再试一次。',
+      );
+      if (!plan.length) throw new Error('没有找到可安装的文件');
+      const deps = plan.slice(0, -1);
+      const main = plan[plan.length - 1];
+      const raw = await api.modsList(gdir).catch(() => []);
+      const items = Array.isArray(raw) ? raw : ((raw && raw.items) || []);
+      const exists = new Set(items.map((x) => String(x.fileName || x.name || x.file || '').toLowerCase()));
+      const mainFile = String(main.file.name || '');
+      if (exists.has(mainFile.toLowerCase())) throw new Error(`mods 里已经有 ${mainFile}，为避免覆盖旧模组，本次没有安装。`);
+      const pendingDeps = deps.filter((x) => !exists.has(String(x.file.name || '').toLowerCase()));
+      setStep(3, 'done');
+      setStep(4);
+      if (!deps.length) log('不需要额外前置。', 'ok');
+      else if (!pendingDeps.length) log(`前置已齐全，跳过 ${deps.length} 个已存在的文件。`, 'ok');
+      else log(`需要先装 ${pendingDeps.length} 个前置：${pendingDeps.map(aiPlanName).join('、')}`, '');
+      const ok = await ask(`安装「${titleName}」？`, pendingDeps.length
+        ? `会先安装 ${pendingDeps.length} 个必需前置，再写入 ${mainFile}。`
+        : `会把 ${mainFile} 写进当前实例的 mods 目录。`, pendingDeps);
+      if (!ok) {
+        if (button) { button.disabled = false; button.textContent = '安装'; }
+        setBubble('已取消，没有改动 mods 目录。');
+        return;
+      }
+      setStep(4, 'done');
+      setStep(5);
+      const files = [];
+      for (const item of plan) {
+        const fileName = String(item.file.name || '');
+        if (exists.has(fileName.toLowerCase())) {
+          if (item === main) throw new Error(`mods 里已经有 ${fileName}，为避免覆盖旧模组，本次没有安装。`);
+          log(`已存在，跳过前置 ${fileName}`, 'ok');
+          continue;
+        }
+        setBubble(`正在下载 ${fileName}…`);
+        log(`下载 ${fileName}`, '');
+        const dest = await withTimeout(
+          api.mrDownload(item.file, gdir, 'mod'),
+          60000,
+          `下载 ${fileName} 超时（60 秒），检查网络后点「重试」。`,
+        );
+        files.push({ fileName, path: typeof dest === 'string' ? dest : ((dest && (dest.path || dest.filePath)) || fileName) });
+      }
+      try {
+        localStorage.setItem('aiLastModInstall', JSON.stringify({
+          gameDir: gdir, projectId: String(projectId), name: project.name || projectId,
+          fileName: main.file.name, files, at: Date.now(),
+        }));
+      } catch (e) {}
+      setStep(5, 'done');
+      setBubble(`装好了「${titleName}」${files.length > 1 ? `，共 ${files.length} 个文件` : ''}。进游戏前重启一次。`);
+      log(`完成：${files.map((f) => f.fileName).join('、')}`, 'ok');
+      if (button) { button.disabled = false; button.textContent = '已安装'; }
+      toast(`装好了：${titleName}${files.length > 1 ? `（含 ${files.length - 1} 个前置）` : ''}`);
+    } catch (e) {
+      fail('安装失败：' + aiErrorText(e));
+      if (button) { button.disabled = false; button.textContent = '重试'; }
+    } finally {
+      busy = false;
+      if (opts.onBusy) opts.onBusy(false, '安装结束');
+    }
+  };
+
+  $('aimod-go').onclick = search;
+  $('aimod-q').onkeydown = (e) => { if (e.key === 'Enter') search(); };
+  $('aimod-version').onkeydown = (e) => { if (e.key === 'Enter') search(); };
+  $('aimod-loader').onchange = search;
+  $('aimod-sort').onchange = render;
+  $('aimod-cats').querySelectorAll('[data-cat]').forEach((chip) => {
+    chip.onclick = () => {
+      activeCat = chip.dataset.cat || '';
+      $('aimod-cats').querySelectorAll('[data-cat]').forEach((x) => x.classList.toggle('on', x === chip));
+      render();
+    };
+  });
+  $('aimod-doctor').onclick = async () => {
+    if (!gdir) return fail('还没有游戏目录。');
+    setBubble('正在检查当前实例已装的模组…');
+    log('开始模组体检…');
+    try {
+      const currentLoader = ($('aimod-loader') && $('aimod-loader').value) || loader;
+      const report = await api.modsDoctor(gdir, currentLoader);
+      const sm = (report && report.summary) || {};
+      const issues = (report && report.issues) || [];
+      const text = `体检 ${report.total || 0} 个模组：重复 ${sm.duplicate || 0}，缺依赖 ${sm.missingDep || 0}，加载器不匹配 ${sm.loaderMismatch || 0}，损坏 ${sm.broken || 0}`;
+      setBubble(issues.length ? `${text}。发现 ${issues.length} 个问题，详情看右侧日志。` : `${text}，没有明显问题。`);
+      issues.slice(0, 8).forEach((x) => log(`· ${x.title || x.kind}：${x.detail || ''}`, 'bad'));
+      if (!issues.length) log('没有发现明显问题。', 'ok');
+    } catch (e) {
+      fail('体检失败：' + aiErrorText(e));
+    }
+  };
+
+  if (opts.withComposer) {
+    const chatInput = $('aimod-chatinput');
+    const sendBtn = $('aimod-send');
+    const micBtn = $('aimod-mic');
+    const chatLog = $('aimod-chatlog');
+    let chatSending = false;
+    const pushChat = (role, text) => {
+      if (!chatLog) return null;
+      const row = ce('div', 'aimod-chat-msg ' + (role === 'user' ? 'user' : 'assistant'));
+      row.textContent = String(text || '');
+      chatLog.appendChild(row);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return row;
+    };
+    const extract = (text) => {
+      let q = String(text || '').split(/[，,。；;！!？?]/)[0].trim();
+      q = q.replace(/^(帮我|请|麻烦你?|给我|能不能|可以|我想|我要|想要|去|来)\s*/i, '');
+      q = q.replace(/^(安装|装|下载|添加|加|弄)\s*(一下|一个|个|点|些)?\s*/i, '');
+      q = q.replace(/\s*(这个|那个)?\s*(模组|mod)\s*$/i, '');
+      q = q.replace(/\s*(吧|呗|谢谢|一下|行吗|可以吗|好吗)$/i, '');
+      return q.trim();
+    };
+    const sendChat = async () => {
+      if (chatSending || !chatInput) return;
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = '';
+      chatInput.style.height = 'auto';
+      const installIntent = /^(帮我|请|麻烦)?\s*(安装|装|下载|添加|加|弄)(一下|一个|个)?/.test(text);
+      const chatty = /[？?]|吗|呢|怎么|为什么|安全|好用|推荐|哪个|区别|聊聊|介绍|你好|您好|在吗|谢谢|你是谁|能干嘛|请问|\bhi\b|\bhello\b/i.test(text);
+      if (installIntent || (!chatty && text.length <= 40)) {
+        const q = extract(text);
+        pushChat('user', text);
+        pushChat('assistant', q ? `正在搜「${q}」。` : '刷新热门模组。');
+        const qEl = $('aimod-q');
+        if (qEl) qEl.value = q;
+        search();
+        return;
+      }
+      if (!opts.onChat) {
+        pushChat('assistant', '当前没有连接 AI 对话，请回到「对话 / Agent」里发消息。');
+        return;
+      }
+      chatSending = true;
+      if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = '发送中'; }
+      pushChat('user', text);
+      const pending = pushChat('assistant', '正在思考…');
+      let replied = false;
+      try {
+        const r = await opts.onChat(text, {
+          onDelta(full) { if (pending) pending.textContent = String(full || ''); },
+          onReply(full) { replied = true; if (pending) pending.textContent = String(full || ''); },
+          onError(err) { replied = true; if (pending) pending.textContent = '❌ ' + String(err || '请求失败'); },
+        });
+        if (!replied && typeof r === 'string' && pending) pending.textContent = r;
+      } catch (e) {
+        if (pending) pending.textContent = '❌ ' + aiErrorText(e);
+      } finally {
+        chatSending = false;
+        if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '发送'; }
+        if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
+      }
+    };
+    if (sendBtn) sendBtn.onclick = sendChat;
+    if (chatInput) {
+      chatInput.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendChat();
+        }
+      };
+      chatInput.oninput = () => {
+        chatInput.style.height = 'auto';
+        chatInput.style.height = Math.min(90, chatInput.scrollHeight) + 'px';
+      };
+    }
+    if (micBtn) {
+      micBtn.onclick = async () => {
+        if (!api.aiSpeechListen) {
+          toast('这个版本没有本机语音识别，请在「对话」面板用麦克风', true);
+          return;
+        }
+        if (micBtn.classList.contains('on')) return;
+        micBtn.classList.add('on');
+        micBtn.textContent = '…';
+        try {
+          const r = await api.aiSpeechListen(9);
+          if (r && r.text && chatInput) {
+            chatInput.value += (chatInput.value ? ' ' : '') + r.text;
+            chatInput.focus();
+            chatInput.oninput && chatInput.oninput();
+          } else if (r && !r.cancelled) {
+            toast('没有听清，靠近麦克风再说一遍', true);
+          }
+        } catch (e) {
+          toast('语音输入失败：' + aiErrorText(e), true);
+        } finally {
+          micBtn.classList.remove('on');
+          micBtn.textContent = '🎙';
+        }
+      };
+    }
+  }
+
+  setStep(1, 'done');
+  search();
+  const controller = {
+    root,
+    setQuery(q) {
+      const input = $('aimod-q');
+      if (input) input.value = q || '';
+      search();
+    },
+    focus() {
+      const input = $('aimod-q');
+      if (input) input.focus();
+    },
+    minimize,
+    restore,
+    close,
+  };
+  root.__aimodCtl = controller;
+  return controller;
+}
+
+function openAiModAssistant(initialQuery = '', opts = {}) {
+  if ($('aimod-overlay')) {
+    const old = document.querySelector('#aimod-overlay .aimod-shell');
+    const ctl = old && old.parentElement && old.parentElement.__aimodCtl;
+    if (ctl) {
+      if (initialQuery) ctl.setQuery(initialQuery);
+      return ctl;
+    }
+    return null;
+  }
+  const ctl = createAiModAssistant(initialQuery, { ...opts, inline: false });
+  document.body.appendChild(ctl.root);
+  return ctl;
+}
+
+// 玻璃浓度：0 = 完全实心，100 = 最透（默认 70）
+function applyAiGlass(level) {
+  let n = Number(level);
+  if (!Number.isFinite(n)) {
+    let raw = null;
+    try { raw = localStorage.getItem('aiGlassLevel'); } catch (e) { raw = null; }
+    n = raw === null ? 70 : Number(raw);
+    if (!Number.isFinite(n)) n = 70;
+  }
+  n = Math.max(0, Math.min(100, Math.round(n)));
+  document.documentElement.style.setProperty('--g-t', String(n / 100));
+  return n;
+}
+
 function openAIChat() {
+  // 玻璃浓度（0 实心 → 100 最透）在窗口建起来之前先套上，避免闪一下实心
+  applyAiGlass();
+  // 已经打开过就恢复，不重建；最小化时任务继续跑，点 AI 按钮再回来
+  const existing = $('ai-modal-overlay');
+  if (existing) {
+    existing.style.display = 'flex';
+    const pill = $('ai-mini-pill');
+    if (pill) pill.hidden = true;
+    return;
+  }
   // 读取聊天配置；localStorage 缺 Key 时用设置页的 AI 配置补齐
   const ai = readAIChatConfig();
   const aiModelLabel = ai.model || ai.modelName || '未配置，点模型名设置';
@@ -2167,8 +2901,9 @@ function openAIChat() {
   })();
   // 聊天 / Agent 双模式：Agent 会按需调用本机工具，聊天就是普通对话
   const AI_MODE_KEY = 'aiChatMode';
-  let aiMode = 'agent';
-  try { aiMode = localStorage.getItem(AI_MODE_KEY) === 'chat' ? 'chat' : 'agent'; } catch (e) {}
+  // 面板现在只做对话：Agent / 安装不再进界面，旧的记住值也不恢复（后端能力都还在，随时能开回来）
+  let aiMode = 'chat';
+  try { localStorage.setItem(AI_MODE_KEY, 'chat'); } catch (e) {}
   const saveAiMode = () => { try { localStorage.setItem(AI_MODE_KEY, aiMode); } catch (e) {} };
 
   // 统一的线性 SVG 图标：避免 Windows 字体缺字时出现空心方块
@@ -2253,7 +2988,8 @@ function openAIChat() {
             <div class="ai-side-sub">NEBULA HARNESS</div>
           </div>
         </div>
-        <button class="ai-new-btn" id="ai-new-chat" type="button"><span>＋</span>新会话</button>
+        <button class="ai-new-btn" id="ai-new-chat" type="button"><span>＋</span>新对话</button>
+        <div class="ai-side-search"><span>⌕</span><input id="ai-history-search" placeholder="搜索对话" spellcheck="false"></div>
         <div class="ai-side-label" id="ai-history-label">最近对话</div>
         <div id="ai-history-list" class="ai-history-list"></div>
         <div class="ai-side-tools">
@@ -2273,9 +3009,10 @@ function openAIChat() {
               <span id="ai-model-line">${escapeHtml(aiModelLabel)}${aiHostLabel ? ` · ${escapeHtml(aiHostLabel)}` : ''}</span>
               <span class="ai-model-caret">⌄</span>
             </button>
-            <div class="ai-mode-switch" id="ai-mode-switch" title="对话：普通聊天 / 我的世界 / 日志检查；Agent：写代码、写插件、保存文件">
+            <div class="ai-mode-switch" id="ai-mode-switch" title="对话：普通聊天；Agent：写代码、插件、文件；安装：搜模组、查前置并装进 mods">
               <button type="button" data-ai-mode="chat">对话</button>
               <button type="button" data-ai-mode="agent">Agent</button>
+              <button type="button" data-ai-mode="install">安装</button>
             </div>
             <button class="ai-preset-pill" id="ai-preset-pill" type="button" title="切换 Agent 预设模式" hidden>
               <span class="ai-preset-dot"></span><span id="ai-preset-label">标准模式</span>
@@ -2294,7 +3031,8 @@ function openAIChat() {
             </select>
             <button class="ai-icon-btn" id="ai-agent-tools" type="button" title="Agent 插件 / 工具">${aiSvg(AI_UI_ICONS.plugin, 'ai-top-svg')}</button>
             <button class="ai-icon-btn" id="ai-tts-btn" type="button" title="朗读回复">${aiSvg(AI_UI_ICONS.speaker, 'ai-top-svg')}</button>
-            <button class="ai-icon-btn" id="ai-modal-close" type="button" title="关闭">${aiSvg(AI_UI_ICONS.close, 'ai-top-svg')}</button>
+            <button class="ai-icon-btn" id="ai-minimize" type="button" title="最小化，任务继续">—</button>
+            <button class="ai-icon-btn" id="ai-modal-close" type="button" title="关闭（任务进行中会先最小化）">${aiSvg(AI_UI_ICONS.close, 'ai-top-svg')}</button>
           </div>
         </header>
 
@@ -2302,7 +3040,11 @@ function openAIChat() {
           ${aiWelcomeHtml()}
         </div>
 
+        <div id="ai-install-view" class="ai-install-view" hidden></div>
+
         <div class="ai-composer">
+          <div class="ai-attach-row" id="ai-attach-row" hidden></div>
+          <div class="ai-skill-pop" id="ai-skill-pop" hidden></div>
           <div class="ai-quick-row">
             <button class="ai-chip" id="ai-quick-translate" type="button">${aiSvg(AI_UI_ICONS.globe, 'ai-chip-svg')}翻译</button>
             <button class="ai-chip" id="ai-quick-code" type="button">${aiSvg(AI_UI_ICONS.code, 'ai-chip-svg')}写代码</button>
@@ -2313,8 +3055,10 @@ function openAIChat() {
             <button class="ai-chip" id="ai-quick-app" type="button">${aiSvg(AI_UI_ICONS.app, 'ai-chip-svg')}打开软件</button>
           </div>
           <div class="ai-input-box">
+            <button class="ai-util-btn" id="ai-attach-btn" type="button" title="添加文件给星云看（日志、代码、配置都行）">+</button>
             <button class="ai-mic-btn" id="ai-voice-btn" type="button" title="语音输入（自动识别中文、英文等 99 种语言）">${aiSvg(AI_UI_ICONS.mic, 'ai-composer-svg')}</button>
             <textarea class="ai-textarea" id="ai-chat-input" rows="1" placeholder="给星云发消息…"></textarea>
+            <button class="ai-util-btn" id="ai-skill-btn" type="button" title="调用技能（@）">@</button>
             <button class="ai-send-btn" id="ai-chat-send" type="button" title="发送">${aiSvg(AI_UI_ICONS.send, 'ai-send-svg')}</button>
           </div>
           <div class="ai-voice-live" id="ai-voice-live" hidden>
@@ -2353,6 +3097,17 @@ function openAIChat() {
     });
   };
   bindAiSuggestions();
+
+  // 左栏「搜索对话」：只过滤列表显示，不改动会话数据
+  const historySearch = $('ai-history-search');
+  if (historySearch) {
+    historySearch.oninput = () => {
+      const q = historySearch.value.trim().toLowerCase();
+      document.querySelectorAll('#ai-history-list .ai-history-item').forEach((it) => {
+        it.style.display = !q || it.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    };
+  }
 
   // 朗读设置：温柔女声 / 温柔男声，开关记在本机
   const VOICE_CFG_KEY = 'aiVoiceCfg';
@@ -2426,34 +3181,238 @@ function openAIChat() {
     };
   }
 
-  // 关闭按钮
-  $('ai-modal-close').onclick = () => {
+  // 最小化通知条：顶部显示最近一条对话，横向滚动，可自动朗读
+  let aiBusy = false;
+  let notifyVoice = true;
+  try { notifyVoice = localStorage.getItem('aiNotifyVoice') !== '0'; } catch (e) {}
+  const miniPill = document.createElement('div');
+  miniPill.id = 'ai-mini-pill';
+  miniPill.className = 'ai-island';
+  miniPill.hidden = true;
+  miniPill.innerHTML = `
+    <span class="island-refract" aria-hidden="true"></span>
+    <span class="island-ico" aria-hidden="true">✦</span>
+    <span class="island-body">
+      <span class="island-line"><b>星云 AI</b><em id="ai-mini-state">已最小化</em></span>
+      <span class="island-view" id="ai-notice-view"><span class="island-track" id="ai-notice-track"><span></span></span></span>
+    </span>
+    <button class="island-btn" id="ai-notice-tts" type="button" title="自动朗读开关">朗读</button>
+    <button class="island-btn island-go" id="ai-notice-open" type="button">展开</button>
+    <button class="island-x" id="ai-notice-close" type="button" title="收起通知">×</button>`;
+  document.body.appendChild(miniPill);
+  const setMiniState = (text) => {
+    const el = $('ai-mini-state');
+    if (el) el.textContent = text;
+  };
+  const noticeText = (text) => String(text || '').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim();
+  let noticeSpeakSeq = 0;
+  let noticeQuietTimer = null;
+  let noticeLifeTimer = null;
+  let noticeLeaveTimer = null;
+  const clearNoticeQuiet = () => {
+    if (noticeQuietTimer) { clearTimeout(noticeQuietTimer); noticeQuietTimer = null; }
+  };
+  const clearNoticeLife = () => {
+    if (noticeLifeTimer) { clearTimeout(noticeLifeTimer); noticeLifeTimer = null; }
+  };
+  const showNotice = () => {
+    if (noticeLeaveTimer) { clearTimeout(noticeLeaveTimer); noticeLeaveTimer = null; }
+    // 只留一个胶囊：安装进度条出现时，普通通知让位，避免两个叠在一起
+    const modNotice = $('aimod-notice');
+    if (modNotice && !modNotice.hidden) { miniPill.hidden = true; return; }
+    miniPill.classList.remove('is-leaving');
+    miniPill.hidden = false;
+  };
+  const updateAiNotice = (text) => {
+    const track = $('ai-notice-track');
+    const view = $('ai-notice-view');
+    if (!track || !view) return;
+    clearNoticeQuiet();
+    miniPill.classList.remove('is-quiet');
+    view.hidden = false;
+    const clean = noticeText(text).slice(0, 150) || '星云 AI 已最小化，点展开继续。';
+    track.style.animation = 'none';
+    track.innerHTML = '';
+    const line = document.createElement('span');
+    line.textContent = clean;
+    track.appendChild(line);
+    // 只放一份文字：短句直接居中省略，长句从左往右流一次，不再循环重播。
+    void track.offsetWidth;
+    const overflow = Math.max(0, line.scrollWidth - view.clientWidth + 4);
+    track.style.setProperty('--flow', '-' + overflow + 'px');
+    if (overflow > 6) {
+      const sec = Math.max(7, Math.min(18, Math.round(overflow / 34)));
+      track.style.animation = `aiNoticeFlow ${sec}s linear 1 forwards`;
+    }
+  };
+  const armNoticeLife = (ms) => {
+    clearNoticeLife();
+    // 灵动通知是临时提示，不是常驻挂件：到点一定收，任务忙也收，AI 按钮仍可随时打开。
+    noticeLifeTimer = setTimeout(() => {
+      noticeLifeTimer = null;
+      settleNotice();
+    }, Math.max(2200, ms));
+  };
+  const paintNoticeVoice = () => {
+    const btn = $('ai-notice-tts');
+    if (!btn) return;
+    btn.classList.toggle('on', notifyVoice);
+    btn.title = notifyVoice ? '自动朗读：开（点击关闭）' : '自动朗读：关（点击开启）';
+  };
+  const settleNotice = () => {
+    clearNoticeQuiet();
+    clearNoticeLife();
+    noticeSpeakSeq++;
+    miniPill.classList.remove('is-speaking');
+    const view = $('ai-notice-view');
+    if (view) view.hidden = true;
+    const track = $('ai-notice-track');
+    if (track) track.style.animation = 'none';
+    if (miniPill.hidden) return;
+    // 先淡出缩回胶囊，再整条隐藏，放下鼠标不会点到一个看不见的块。
+    miniPill.classList.add('is-leaving');
+    if (noticeLeaveTimer) clearTimeout(noticeLeaveTimer);
+    noticeLeaveTimer = setTimeout(() => {
+      noticeLeaveTimer = null;
+      if (!miniPill.classList.contains('is-leaving')) return;
+      miniPill.hidden = true;
+      miniPill.classList.remove('is-leaving');
+    }, 240);
+  };
+  const scheduleSettle = (ms = 5000) => {
+    clearNoticeQuiet();
+    noticeQuietTimer = setTimeout(() => {
+      noticeQuietTimer = null;
+      settleNotice();
+    }, ms);
+  };
+  const speakAiNotice = (text) => {
+    const clean = noticeText(text).slice(0, 150);
+    if (!notifyVoice || !clean || !window.XingyunVoice) {
+      scheduleSettle(4200);
+      return;
+    }
+    const seq = ++noticeSpeakSeq;
+    clearNoticeQuiet();
+    miniPill.classList.add('is-speaking');
+    // 朗读正常结束就收；语音被系统吞掉时按字数兜底，最长 14 秒，不会一直挂着。
+    const fallback = setTimeout(() => {
+      if (seq === noticeSpeakSeq) settleNotice();
+    }, Math.min(14000, 3600 + clean.length * 70));
+    try {
+      XingyunVoice.speak(clean, vcfg.voice, () => {
+        clearTimeout(fallback);
+        if (seq !== noticeSpeakSeq) return;
+        miniPill.classList.remove('is-speaking');
+        scheduleSettle(900);
+      });
+    } catch (e) {
+      clearTimeout(fallback);
+      scheduleSettle(4200);
+    }
+  };
+  const lastAiBubbleText = () => {
+    const list = overlay.querySelectorAll('.ai-bubble');
+    const last = list[list.length - 1];
+    return last ? last.innerText : '';
+  };
+  paintNoticeVoice();
+  const noticeTtsBtn = $('ai-notice-tts');
+  if (noticeTtsBtn) {
+    noticeTtsBtn.onclick = (e) => {
+      e.stopPropagation();
+      notifyVoice = !notifyVoice;
+      try { localStorage.setItem('aiNotifyVoice', notifyVoice ? '1' : '0'); } catch (err) {}
+      paintNoticeVoice();
+      if (!notifyVoice && window.XingyunVoice) { try { XingyunVoice.stop(); } catch (err) {} }
+      if (!notifyVoice) scheduleSettle(2600);
+    };
+  }
+  const noticeCloseBtn = $('ai-notice-close');
+  if (noticeCloseBtn) {
+    noticeCloseBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (window.XingyunVoice) { try { XingyunVoice.stop(); } catch (err) {} }
+      settleNotice();
+    };
+  }
+  const updateAiBusy = (on, label = '') => {
+    aiBusy = !!on;
+    const state = on ? (label || '任务进行中…') : '已完成';
+    miniPill.dataset.busy = state;
+    setMiniState(state);
+    if (on) {
+      clearNoticeQuiet();
+      miniPill.classList.remove('is-quiet');
+      if (!miniPill.hidden) {
+        updateAiNotice(state);
+        armNoticeLife(8000);
+      }
+    } else if (!miniPill.hidden) {
+      updateAiNotice(state);
+      scheduleSettle(2600);
+    }
+  };
+  const restoreAi = () => {
+    clearNoticeQuiet();
+    clearNoticeLife();
+    overlay.style.display = 'flex';
+    miniPill.hidden = true;
+  };
+  const minimizeAi = () => {
+    overlay.style.display = 'none';
+    showNotice();
+    const label = aiBusy ? (miniPill.dataset.busy || '任务进行中…') : '已最小化';
+    setMiniState(label);
+    const bubble = lastAiBubbleText();
+    const text = aiBusy ? label : (bubble || '星云 AI 已最小化，点展开继续。');
+    updateAiNotice(text);
+    if (!aiBusy) {
+      if (bubble) speakAiNotice(bubble);
+      else scheduleSettle(3800);
+    } else {
+      armNoticeLife(8000);
+    }
+  };
+  miniPill.onclick = restoreAi;
+  $('ai-minimize').onclick = minimizeAi;
+
+  // 关闭按钮：任务没跑完时先最小化，避免把下载/回复直接掐断
+  const closeAi = () => {
+    if (aiBusy) {
+      minimizeAi();
+      toast('任务还在跑，已最小化；点右下角「星云 AI」可以回来');
+      return;
+    }
     if (window.XingyunVoice) XingyunVoice.stop();
     const plugin = $('ai-plugin-overlay');
     if (plugin) plugin.remove();
     overlay.remove();
+    miniPill.remove();
   };
-  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
-
+  $('ai-modal-close').onclick = closeAi;
+  const disposeAi = () => {
+    if (window.XingyunVoice) XingyunVoice.stop();
+    overlay.remove();
+    miniPill.remove();
+  };
   overlay.onclick = (e) => {
     if (e.target === overlay) {
-      if (window.XingyunVoice) XingyunVoice.stop();
-      overlay.remove();
+      if (aiBusy) minimizeAi();
+      else closeAi();
     }
   };
 
   // 打开设置（更换模型）
   $('ai-chat-settings').onclick = () => {
-    if (window.XingyunVoice) XingyunVoice.stop();
-    overlay.remove();
+    disposeAi();
     openAISettings(true);
   };
 
   // 左侧栏底部「设置」：和 DeepSeek Harness 一样从侧栏进设置
   const sideSettings = $('ai-side-settings');
   if (sideSettings) sideSettings.onclick = () => {
-    if (window.XingyunVoice) XingyunVoice.stop();
-    overlay.remove();
+    disposeAi();
     openAISettings(true);
   };
 
@@ -2480,27 +3439,7 @@ function openAIChat() {
     $('ai-chat-input').focus();
   };
   $('ai-quick-install').onclick = () => {
-    overlay.remove();
-    // 灵动岛显示安装进度
-    toast('正在打开资源中心模组页...', false, {
-      title: '⬇️ 安装模组',
-      desc: '正在打开资源中心...',
-      ico: '📦',
-      onClick: () => {
-        renderPage('center');
-        setTimeout(() => {
-          const modBtn = document.querySelector('[data-cat="mod"]');
-          if (modBtn) modBtn.click();
-        }, 100);
-      },
-    });
-    setTimeout(() => {
-      renderPage('center');
-      setTimeout(() => {
-        const modBtn = document.querySelector('[data-cat="mod"]');
-        if (modBtn) modBtn.click();
-      }, 100);
-    }, 500);
+    openInstallMode();
   };
   $('ai-quick-game').onclick = () => {
     $('ai-chat-input').value = '我在玩 Minecraft，有什么技巧可以分享？';
@@ -2543,6 +3482,92 @@ function openAIChat() {
   $('ai-quick-app').onclick = () => {
     $('ai-chat-input').value = '帮我打开微信';
     $('ai-chat-input').focus();
+  };
+
+  // 输入区能力：＋ 添加文件给星云读、@ 调用技能
+  let aiAttachList = [];
+  let aiPendingSkills = [];
+  const attachRow = $('ai-attach-row');
+  const skillPop = $('ai-skill-pop');
+  const renderAttachRow = () => {
+    if (!attachRow) return;
+    attachRow.hidden = !aiAttachList.length;
+    attachRow.innerHTML = aiAttachList.map((f, i) =>
+      `<span class="ai-attach-chip" title="${escapeHtml(f.path)}">${escapeHtml(f.name)}<button type="button" data-attach-x="${i}" title="移除">×</button></span>`
+    ).join('');
+    attachRow.querySelectorAll('[data-attach-x]').forEach((b) => {
+      b.onclick = () => { aiAttachList.splice(Number(b.dataset.attachX), 1); renderAttachRow(); };
+    });
+  };
+  const closeSkillPop = () => { if (skillPop) skillPop.hidden = true; };
+  const renderSkillPop = () => {
+    if (!skillPop) return;
+    const tools = aiEnabledTools();
+    if (!tools.length) { toast('还没有可用技能，去设置里打开工具', true); return; }
+    skillPop.innerHTML = `<div class="ai-skill-tip">选一个技能，星云这轮会优先用它</div>` + tools.map((t) =>
+      `<button type="button" class="ai-skill-item" data-skill="${escapeHtml(t.id)}"><b>${escapeHtml(t.name)}</b><em>${escapeHtml(String(t.desc || '').slice(0, 42))}</em></button>`
+    ).join('');
+    skillPop.querySelectorAll('[data-skill]').forEach((b) => {
+      b.onclick = () => {
+        const t = aiToolById(b.dataset.skill);
+        if (!t) return;
+        if (!aiPendingSkills.includes(t.id)) aiPendingSkills.push(t.id);
+        const input = $('ai-chat-input');
+        if (input && !input.value.includes('@' + t.name)) input.value = (input.value + `@${t.name} `).trimStart();
+        input && input.focus();
+        closeSkillPop();
+      };
+    });
+    skillPop.hidden = false;
+  };
+  if ($('ai-attach-btn')) $('ai-attach-btn').onclick = async () => {
+    if (!api.pickFiles) { toast('当前版本不支持选择文件', true); return; }
+    let files = [];
+    try {
+      files = await api.pickFiles([
+        { name: '文本 / 日志 / 代码', extensions: ['txt', 'log', 'json', 'json5', 'js', 'ts', 'java', 'kt', 'md', 'csv', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'properties', 'mcmeta', 'py', 'html', 'css', 'xml', 'sh', 'bat'] },
+        { name: '所有文件', extensions: ['*'] },
+      ]);
+    } catch (e) { toast('打开文件选择框失败：' + e.message, true); return; }
+    (Array.isArray(files) ? files : []).forEach((p) => {
+      if (!p || aiAttachList.length >= 4) return;
+      if (aiAttachList.some((f) => f.path === p)) return;
+      aiAttachList.push({ path: p, name: String(p).split(/[\\/]/).pop() });
+    });
+    if (aiAttachList.length >= 4) toast('一次最多带 4 个文件');
+    renderAttachRow();
+  };
+  if ($('ai-skill-btn')) {
+    $('ai-skill-btn').onclick = (e) => {
+      e.stopPropagation();
+      if (skillPop && !skillPop.hidden) closeSkillPop(); else renderSkillPop();
+    };
+    document.addEventListener('click', (e) => {
+      if (!skillPop || skillPop.hidden) return;
+      if (!skillPop.contains(e.target) && e.target !== $('ai-skill-btn')) closeSkillPop();
+    });
+  }
+  // 待发文件和技能打包成一段上下文，随这条消息一起发给模型
+  const takeAiAttachContext = async () => {
+    const files = aiAttachList.slice();
+    const skills = aiPendingSkills.slice();
+    aiAttachList = [];
+    aiPendingSkills = [];
+    renderAttachRow();
+    closeSkillPop();
+    const bits = [];
+    if (skills.length) {
+      const names = skills.map((id) => (aiToolById(id) || {}).name).filter(Boolean);
+      if (names.length) bits.push(`玩家点名要用这些技能/工具：${names.join('、')}。本轮优先调用它们，别跳过，也别假装调用。`);
+    }
+    for (const f of files) {
+      let body = '';
+      try { body = await api.readFile(f.path); } catch (e) { body = null; }
+      if (!body) { bits.push(`附件「${f.name}」读不出来（可能是二进制或没有权限），需要内容时让玩家贴文本。`); continue; }
+      const cut = body.length > 12000 ? body.slice(0, 12000) + '\n…（文件较长，已截断）' : body;
+      bits.push(`玩家附上了文件「${f.name}」：\n\`\`\`\n${cut}\n\`\`\``);
+    }
+    return bits.length ? bits.join('\n\n') : '';
   };
 
   // 语音输入：优先走在线 Whisper；麦克风打不开或平台不支持时走 Windows 本机听写
@@ -2901,8 +3926,8 @@ function openAIChat() {
     const quickModes = {
       'ai-quick-translate': ['chat'],
       'ai-quick-code': ['agent'],
-      'ai-quick-mod': ['chat'],
-      'ai-quick-install': ['agent'],
+      'ai-quick-mod': ['chat', 'install'],
+      'ai-quick-install': ['chat', 'agent', 'install'],
       'ai-quick-game': ['chat'],
       'ai-quick-log': ['chat'],
       'ai-quick-app': ['agent'],
@@ -2927,18 +3952,30 @@ function openAIChat() {
     }
     const footState = $('ai-footnote-state');
     if (footState) {
-      footState.textContent = aiMode === 'agent'
-        ? `Agent 模式 · ${aiEnabledTools().length} 个工具可调用`
-        : '聊天模式 · 不启用 Agent 工具';
+      footState.textContent = aiMode === 'install'
+        ? '安装模式 · 搜模组 / 查前置 / 写进 mods'
+        : (aiMode === 'agent'
+          ? `Agent 模式 · ${aiEnabledTools().length} 个工具可调用`
+          : '聊天模式 · 不启用 Agent 工具');
     }
+    const chatBoxEl = $('ai-chat-messages');
+    if (chatBoxEl) chatBoxEl.hidden = aiMode === 'install';
+    const installViewEl = $('ai-install-view');
+    if (installViewEl) installViewEl.hidden = aiMode !== 'install';
+    const shellEl = document.querySelector('.ai-shell');
+    if (shellEl) shellEl.setAttribute('data-aimode', aiMode);
+    const quickRow = document.querySelector('.ai-quick-row');
+    if (quickRow) quickRow.hidden = aiMode === 'install';
     const sub = $('ai-welcome-sub');
     if (sub) {
-      sub.textContent = aiMode === 'agent'
-        ? '写代码、写启动器插件、把生成内容保存成文件；工具报错会自动修正。'
-        : '普通聊天、Minecraft 问答、崩溃日志和 latest.log 检查。';
+      sub.textContent = aiMode === 'install'
+        ? '左边搜模组，右边看进度；装之前会列出必需前置，确认后才写进 mods。'
+        : (aiMode === 'agent'
+          ? '写代码、写启动器插件、把生成内容保存成文件；工具报错会自动修正。'
+          : '普通聊天、Minecraft 问答、崩溃日志和 latest.log 检查。');
     }
     const kicker = $('ai-welcome-kicker');
-    if (kicker) kicker.textContent = aiMode === 'agent' ? '星云 AI · CODE AGENT' : '星云 AI · CHAT';
+    if (kicker) kicker.textContent = aiMode === 'install' ? '星云 AI · INSTALL' : (aiMode === 'agent' ? '星云 AI · CODE AGENT' : '星云 AI · CHAT');
     const welcomeState = $('ai-welcome-state');
     if (welcomeState) {
       welcomeState.innerHTML = aiMode === 'agent'
@@ -2946,16 +3983,149 @@ function openAIChat() {
         : '<i></i>对话模式 · 聊天 / 我的世界 / 日志';
     }
     const inputEl = $('ai-chat-input');
-    if (inputEl) inputEl.placeholder = aiMode === 'agent' ? '要写什么代码或插件？' : '聊天、问我的世界，或贴日志…';
+    if (inputEl) {
+      inputEl.placeholder = aiMode === 'install'
+        ? '要装什么模组？直接打名字，比如 Sodium、JEI；也可以和星云说话…'
+        : (aiMode === 'agent' ? '要写什么代码或插件？' : '聊天、问我的世界，或贴日志…');
+    }
+  };
+  let installCtl = null;
+  let modeBeforeInstall = 'chat';
+  let installNotice = null;
+  let installStepN = 1;
+  const INSTALL_STEP_TEXT = {
+    1: '读取当前实例',
+    2: '匹配版本 / 加载器',
+    3: '检查必需前置',
+    4: '等你确认',
+    5: '下载到 mods',
+  };
+  const ensureInstallNotice = () => {
+    if (installNotice && installNotice.isConnected) return installNotice;
+    installNotice = document.createElement('div');
+    installNotice.id = 'aimod-notice';
+    installNotice.className = 'aimod-notice';
+    installNotice.hidden = true;
+    installNotice.innerHTML = `
+      <div class="aimod-notice-ico">✦</div>
+      <div class="aimod-notice-main">
+        <div class="aimod-notice-top"><b>模组安装</b><em id="aimod-notice-step">第 1 / 5 步</em></div>
+        <div class="aimod-notice-text" id="aimod-notice-text">读取当前实例</div>
+        <div class="aimod-notice-bar"><i id="aimod-notice-fill"></i></div>
+      </div>
+      <button class="aimod-notice-open" id="aimod-notice-open" type="button">展开</button>`;
+    installNotice.querySelector('#aimod-notice-open').onclick = (e) => {
+      e.stopPropagation();
+      if (installCtl) installCtl.restore();
+    };
+    installNotice.onclick = () => { if (installCtl) installCtl.restore(); };
+    document.body.appendChild(installNotice);
+    return installNotice;
+  };
+  const renderInstallNotice = (n = installStepN, state = 'active') => {
+    installStepN = Math.max(1, Math.min(5, Number(n) || 1));
+    const box = ensureInstallNotice();
+    const stepEl = box.querySelector('#aimod-notice-step');
+    const textEl = box.querySelector('#aimod-notice-text');
+    const fillEl = box.querySelector('#aimod-notice-fill');
+    const label = INSTALL_STEP_TEXT[installStepN] || '处理中';
+    if (stepEl) stepEl.textContent = `第 ${installStepN} / 5 步`;
+    if (textEl) textEl.textContent = state === 'done' ? `已完成 · ${label}` : label;
+    if (fillEl) fillEl.style.width = `${installStepN * 20}%`;
+    box.dataset.done = state === 'done' ? '1' : '0';
+    // 装完(第 5 步 done)后小胶囊自己收走，不用再跑去 AI 设置里关
+    if (box._life) { clearTimeout(box._life); box._life = null; }
+    if (state === 'done' && installStepN >= 5) {
+      box._life = setTimeout(() => {
+        box.classList.add('is-leaving');
+        setTimeout(() => { box.hidden = true; box.classList.remove('is-leaving'); }, 260);
+      }, 2600);
+    }
+  };
+  const showInstallNotice = () => {
+    const pill = $('ai-mini-pill');
+    if (pill) { pill.hidden = true; pill.classList.remove('is-leaving'); }
+    const box = ensureInstallNotice();
+    renderInstallNotice(installStepN);
+    box.hidden = false;
+  };
+  const hideInstallNotice = () => {
+    if (installNotice) installNotice.hidden = true;
+  };
+  const openInstallMode = (query = '') => {
+    if (aiMode !== 'install') {
+      const activeTab = document.querySelector('[data-ai-mode].active');
+      modeBeforeInstall = activeTab && activeTab.getAttribute('data-ai-mode') !== 'install'
+        ? activeTab.getAttribute('data-ai-mode')
+        : (aiMode === 'chat' ? 'chat' : 'agent');
+      aiMode = 'install';
+      saveAiMode();
+      paintAiMode();
+    }
+    // 只有一个窗口：装模组装进 AI 主窗右侧区域，不再叠一层 aimod 覆盖层。
+    const host = $('ai-install-view');
+    if (host) host.innerHTML = '';
+    const ctl = host ? createAiModAssistant(query, {
+      inline: true,
+      host,
+      withComposer: true,
+      onBusy: updateAiBusy,
+      onStep: ({ n, state }) => renderInstallNotice(n, state),
+      onMinimize: showInstallNotice,
+      onRestore: hideInstallNotice,
+      onClose: () => {
+        hideInstallNotice();
+        if (host) host.innerHTML = '';
+        aiMode = modeBeforeInstall === 'install' ? 'agent' : modeBeforeInstall;
+        saveAiMode();
+        paintAiMode();
+      },
+      onChat: (text) => {
+        // 小输入框只服务安装：识别模组名直接搜，不要把人踢回对话
+        const name = String(text || '').replace(/^(帮我|帮忙|请|麻烦)?\s*(安装|装|下载|搜|搜索|找)/, '').replace(/[，。！？!?,.]/g, '').trim();
+        const q = $('aimod-q');
+        if (q && name) { q.value = name; }
+        if (name) {
+          const go = $('aimod-go');
+          if (go) go.click();
+          return `收到，去搜「${name}」。`;
+        }
+        return '直接说模组名就行，比如 Sodium、AppleSkin；我会先查版本和前置。';
+      },
+    }) : null;
+    installCtl = ctl;
+    if (!ctl) {
+      toast('安装窗口被其它面板占用，先关掉再试', true);
+      aiMode = modeBeforeInstall === 'install' ? 'agent' : modeBeforeInstall;
+      saveAiMode();
+      paintAiMode();
+      return;
+    }
+    ctl.restore();
+    if (query) ctl.focus();
   };
   document.querySelectorAll('[data-ai-mode]').forEach((b) => {
-    b.onclick = () => {
-      aiMode = b.getAttribute('data-ai-mode') === 'chat' ? 'chat' : 'agent';
+    const pickMode = () => {
+      const next = b.getAttribute('data-ai-mode') === 'chat' ? 'chat' : (b.getAttribute('data-ai-mode') === 'install' ? 'install' : 'agent');
+      if (next === 'install') {
+        openInstallMode();
+        return;
+      }
+      aiMode = next;
       saveAiMode();
       paintAiMode();
     };
+    b.onclick = pickMode;
+    // Electron 无边框窗口里，顶部玻璃条偶尔会把 mouseup/click 当拖拽吞掉；
+    // pointerup 再兜一层，安装档就不会“看着能点、实际没反应”。
+    b.onpointerup = (e) => {
+      if (e.button !== 0) return;
+      if (e.pointerType === 'mouse') e.preventDefault();
+      pickMode();
+    };
   });
   paintAiMode();
+  if (aiMode === 'install') openInstallMode();
   const agentToolsBtn = $('ai-agent-tools');
   if (agentToolsBtn) agentToolsBtn.onclick = () => openAgentPluginPanel(paintAiMode);
   chatInput.addEventListener('keydown', (e) => {
@@ -3604,10 +4774,61 @@ function openAIChat() {
     const target = /(插件|plugin|代码|脚本|程序|启动器功能|启动器界面|按钮功能|模块|文件落盘)/i.test(s);
     return action && target;
   };
-  async function sendMessage() {
-    if (sending) return;                      // 上一次请求没回来前不接受新消息
-    const text = chatInput.value.trim();
+  const looksLikeModInstall = (text) => {
+    const s = String(text || '');
+    if (/(写|生成|做|开发|写个)/.test(s) && /(模组|mod)/i.test(s)) return false;
+    if (/(安装|装|下载|添加|加|弄)[^。！？\n]{0,26}(模组|mod)|(模组|mod)[^。！？\n]{0,12}(安装|装|下载|添加)/i.test(s)) return true;
+    // 「装个 Sodium」「安装 Fabric API」这种短句，也直接进安装模式；
+    // 但明确是软件/系统/光影/整合包时不算，避免把普通安装任务抢过来。
+    const short = /^(帮我|请|麻烦你?|给我|能不能|可以|我想|我要|想要|去|来)?\s*(安装|装|下载|添加|加|弄)\s*(一下|一个|个|点)?\s*[^\n，。；;]{1,40}$/i.test(s.trim());
+    return short && !/(软件|系统|驱动|游戏|java|启动器|office|微信|qq|浏览器|插件|光影|材质|整合包|地图|存档|模组包)/i.test(s);
+  };
+  const extractModQuery = (text) => {
+    let q = String(text || '').split(/[，,。；;！!？?]/)[0].trim();
+    q = q.replace(/^(帮我|请|麻烦你?|给我|能不能|可以|我想|我要|想要|去|来)\s*/i, '');
+    q = q.replace(/^(安装|装|下载|添加|加|弄)\s*(一下|一个|个|点|些)?\s*/i, '');
+    q = q.replace(/^(这个|那个)\s*/i, '');
+    q = q.replace(/\s*(这个|那个)?\s*(模组|mod)\s*$/i, '');
+    q = q.replace(/^(模组|mod)\s*/i, '');
+    q = q.replace(/\s*(吧|呗|谢谢|一下|行吗|可以吗|好吗)$/i, '');
+    return q.trim();
+  };
+  async function sendMessage(overrideText, ui = {}) {
+    if (sending) {
+      if (ui && ui.onError) ui.onError('上一条消息还在回复，等它结束再发');
+      return;
+    }
+    const external = typeof overrideText === 'string';
+    const text = (external ? overrideText : chatInput.value).trim();
     if (!text) return;
+
+    // 装模组统一走「安装」工作区：聊天/Agent 里说一句就能带出搜索、前置和安装步骤。
+    // 装模组不再另开一套弹窗，也不再让 Agent 在后台悄悄装。
+    if (aiMode !== 'install' && looksLikeModInstall(text)) {
+      const q = extractModQuery(text);
+      addMessage('user', text);
+      addMessage('assistant', q ? `已切到「安装」模式，正在搜「${q}」，前置会在右侧列出来。` : '已切到「安装」模式，先给你一批热门模组。');
+      saveCurrentChat();
+      chatInput.value = '';
+      chatInput.style.height = 'auto';
+      openInstallMode(q);
+      return;
+    }
+    if (aiMode === 'install') {
+      const chatty = /[？?]|吗|呢|怎么|为什么|安全|好用|推荐|哪个|区别|聊聊|介绍/.test(text);
+      if (!chatty && (looksLikeModInstall(text) || text.length <= 40)) {
+        const q = extractModQuery(text);
+        addMessage('user', text);
+        addMessage('assistant', q ? `正在搜「${q}」。` : '刷新热门模组。');
+        saveCurrentChat();
+        chatInput.value = '';
+        chatInput.style.height = 'auto';
+        if (installCtl && q) installCtl.setQuery(q);
+        else if (installCtl) installCtl.setQuery('');
+        return;
+      }
+    }
+
     if (aiMode === 'chat' && looksLikeAgentTask(text)) {
       aiMode = 'agent';
       saveAiMode();
@@ -3636,20 +4857,36 @@ function openAIChat() {
 
     if (!ai.apiKey) {
       toast('请先点击右上角设置按钮配置 API Key', true);
+      if (ui && ui.onError) ui.onError('还没有配置 API Key，点右上角设置填一下');
       return;
     }
     sending = true;
+    updateAiBusy(true, aiMode === 'agent' ? 'Agent 正在处理…' : '正在回复…');
     const sendBtn = $('ai-chat-send');
     if (sendBtn) {
       sendBtn.disabled = true;
       sendBtn.classList.add('busy');
     }
     addMessage('user', text);
-    chatInput.value = '';
-    chatInput.style.height = 'auto';
+    if (!external) {
+      chatInput.value = '';
+      chatInput.style.height = 'auto';
+    }
+    const attachCtx = await takeAiAttachContext();
     const startedAt = Date.now();
     const pending = addMessage('assistant', aiMode === 'agent' ? '正在规划…' : '正在思考…', false);
     pending.classList.add('ai-thinking');
+
+    // 联网开关：先把资料查回来，再让模型基于资料回答；查不到就照常聊，不打断
+    if (window.__aiWebMode && text && text.length > 1) {
+      try {
+        pending.textContent = '正在联网查资料…';
+        window.__aiWebContext = await (window.__aiWebPrefetch ? window.__aiWebPrefetch(text) : '');
+      } catch (e) {
+        window.__aiWebContext = '';
+      }
+      if (pending.isConnected) pending.textContent = aiMode === 'agent' ? '正在规划…' : '正在思考…';
+    }
 
     // 玩家说「记住…」就真的记下来，之后每次对话都带上（界面上不显示这段）
     const mem = MEM_RE.exec(text);
@@ -3683,18 +4920,22 @@ function openAIChat() {
       '玩家要插件时，必须调用 write_plugin_code 工具，把完整 index.js 写入 plugins 目录，不要把代码只贴在聊天里。',
       '玩家要普通代码或文本文件时，用 save_file 工具直接保存，不要只给一段无法落盘的示例。',
       '需要最新资料、模组说明或网页正文时，调用 web_fetch 读取真实网页；读不到就如实说明，不要编造。',
-      '安装模组时按“搜索 → 安装”的步骤来，并把 install_mod 返回的每一步如实告诉玩家；玩家说装错了，就调用 rollback_mod_install 撤回上一次 AI 安装。',
+      '安装模组时按“搜索 → 确认前置 → 安装”的步骤来；install_mod 会解析并自动安装必需前置。把找到的模组、前置数量、下载文件和完成结果如实告诉玩家；玩家说装错了，就调用 rollback_mod_install 撤回上一次 AI 安装。',
       '工具返回 error 时，读取真实错误、修正后重试；不要假装成功，也不要编造文件路径。',
       '玩家用哪种语言，就用哪种语言回答；中英混合时保持自然，不要刻意拆开或翻译。',
       '如果玩家只是闲聊、问 Minecraft 玩法或让你看日志，提醒他切到「对话」模式；Agent 不抢聊天模式的活。',
     ].join('\n');
     const agentPreset = (() => { try { return localStorage.getItem('aiAgentPreset') || 'standard'; } catch (e) { return 'standard'; } })();
     const presetHint = agentPresetHint(agentPreset);
+    const webCtx = window.__aiWebContext || '';
+    window.__aiWebContext = '';
     const systemParts = [
+      ...(webCtx ? [{ role: 'system', content: webCtx }] : []),
       ...(xingyunMemory.length
         ? [{ role: 'system', content: `你记得玩家告诉过你这些事（不要主动复述，只在合适时自然用上）：\n${xingyunMemory.map((f) => '· ' + f).join('\n')}` }]
         : []),
       { role: 'system', content: aiMode === 'agent' ? [agentRule, agentToolPrompt(), presetHint].filter(Boolean).join('\n\n') : chatRule },
+      ...(attachCtx ? [{ role: 'system', content: attachCtx }] : []),
       ...(BLUE_RE.test(text)
         ? [{ role: 'system', content: '玩家这句话情绪偏低落。先真诚地接住他的情绪、让他感觉被理解，再讲一个温和的冷笑话逗他一下，最后再问要不要帮忙解决问题。不要说教，不要立刻列步骤。' }]
         : []),
@@ -3735,6 +4976,8 @@ function openAIChat() {
             if (bubble) bubble.innerHTML = aiFormatText(ev.full);
             else pending.textContent = ev.full;
             chatBox.scrollTop = chatBox.scrollHeight;
+            if (ui && ui.onDelta) { try { ui.onDelta(ev.full); } catch (e) {} }
+            if (overlay.style.display === 'none') updateAiNotice(ev.full);
           } else if (ev.type === 'tool' && ev.phase === 'start') {
             const card = aiToolCard(ev.name, ev.args || {}, 'running');
             toolCards.set(ev.name, [...(toolCards.get(ev.name) || []), card]);
@@ -3773,6 +5016,8 @@ function openAIChat() {
             if (bubble) bubble.innerHTML = aiFormatText(ev.full);
             else pending.textContent = ev.full;
             chatBox.scrollTop = chatBox.scrollHeight;
+            if (ui && ui.onDelta) { try { ui.onDelta(ev.full); } catch (e) {} }
+            if (overlay.style.display === 'none') updateAiNotice(ev.full);
             if (vcfg.on && window.XingyunVoice && XingyunVoice.stream) {
               ttsStreamed = true;
               try { XingyunVoice.stream.push(ev.full, vcfg.voice); } catch (e) { /* 单句合成失败不阻塞文字 */ }
@@ -3819,6 +5064,8 @@ function openAIChat() {
         if (visible) {
           if (bubble) bubble.innerHTML = aiFormatText(visible);
           else pending.textContent = visible;
+          if (ui && ui.onDelta) { try { ui.onDelta(visible); } catch (e) {} }
+          if (overlay.style.display === 'none') updateAiNotice(visible);
         }
 
         if (!calls.length) {
@@ -3862,6 +5109,11 @@ function openAIChat() {
       const bubble = pending.querySelector('.ai-bubble');
       if (bubble) bubble.innerHTML = aiFormatText(finalContent);
       else pending.textContent = finalContent;
+      if (ui && ui.onReply) { try { ui.onReply(finalContent); } catch (e) {} }
+      if (overlay.style.display === 'none') {
+        updateAiNotice(finalContent);
+        if (typeof ttsStreamed === 'undefined' || !ttsStreamed) speakAiNotice(finalContent);
+      }
       const thinkMs = Math.max(0, Date.now() - startedAt);
       const finalMsg = {
         id: pending.getAttribute('data-msg-id') || newMsgId(),
@@ -3885,7 +5137,7 @@ function openAIChat() {
       saveCurrentChat();
       if (ttsStreamed && window.XingyunVoice && XingyunVoice.stream) {
         try { XingyunVoice.stream.end(); } catch (e) { /* ignore */ }
-      } else if (vcfg.on && window.XingyunVoice) {
+      } else if (vcfg.on && overlay.style.display !== 'none' && window.XingyunVoice) {
         try { XingyunVoice.speak(finalContent, vcfg.voice); } catch (e) { /* 朗读失败不影响文字 */ }
       }
       // 主进程可能已自动把地址切到正确区域，持久化，省得每次都重试
@@ -3899,8 +5151,11 @@ function openAIChat() {
       pending.style.whiteSpace = 'pre-wrap';
       pending.style.wordBreak = 'break-all';
       pending.textContent = '❌ ' + aiErrorText(e);
+      if (ui && ui.onError) { try { ui.onError(aiErrorText(e)); } catch (err) {} }
+      if (overlay.style.display === 'none') updateAiNotice('请求失败：' + aiErrorText(e));
     } finally {
       sending = false;
+      updateAiBusy(false);
       if (sendBtn) {
         sendBtn.disabled = false;
         sendBtn.classList.remove('busy');
@@ -3909,7 +5164,7 @@ function openAIChat() {
     }
   }
 
-  $('ai-chat-send').onclick = sendMessage;
+  $('ai-chat-send').onclick = () => sendMessage();
   chatInput.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -4359,6 +5614,17 @@ function openAISettings(returnToAI) {
               </div>
             </div>
 
+            <div class="ais-row ais-glass-row">
+              <div class="ais-row-text">
+                <div class="ais-row-title">玻璃浓度</div>
+                <div class="ais-row-desc">越往右磨砂玻璃越透、背景模糊越明显；拉到最左就是实心</div>
+              </div>
+              <div class="ais-font-row">
+                <input id="ais-glass-range" type="range" min="0" max="100" step="5" aria-label="玻璃浓度">
+                <span id="ais-glass-val">70%</span>
+              </div>
+            </div>
+
             <div class="ais-row">
               <div class="ais-row-text">
                 <div class="ais-row-title">工作步骤展示</div>
@@ -4714,6 +5980,22 @@ function openAISettings(returnToAI) {
       if (fontVal) fontVal.textContent = n + 'px';
       try { localStorage.setItem('aiFontSize', String(n)); } catch (e) {}
     };
+  }
+
+  // 玻璃浓度：拖一下整个 AI 窗的透明度和模糊立刻跟着变
+  const glassRange = overlay.querySelector('#ais-glass-range');
+  const glassVal = overlay.querySelector('#ais-glass-val');
+  if (glassRange) {
+    const n0 = applyAiGlass();
+    glassRange.value = String(n0);
+    if (glassVal) glassVal.textContent = n0 + '%';
+    const paintGlass = () => {
+      const n = applyAiGlass(glassRange.value);
+      if (glassVal) glassVal.textContent = n + '%';
+      try { localStorage.setItem('aiGlassLevel', String(n)); } catch (e) {}
+    };
+    glassRange.oninput = paintGlass;
+    glassRange.onchange = paintGlass;
   }
 
   // 工作步骤展示：控制工具调用卡片显示多少细节
@@ -5256,6 +6538,7 @@ function renderPage(page) {
   const content = $('content');
   content.innerHTML = '';
   const pageEl = ce('div', 'page');
+  pageEl.dataset.page = page;
   content.appendChild(pageEl);
 
   const renderers = {
@@ -5274,8 +6557,12 @@ function renderPage(page) {
   };
   if (window.__featPages && window.__featPages[page]) window.__featPages[page](pageEl);
   else (renderers[page] || renderHome)(pageEl);
+  // 暴露给 feat_more.js：「更多」的三级面板需要复用这些页面渲染器，
+  // 复用就不会整页跳转（渲染器只写传进来的容器）。
+  window.__pageRenderers = renderers;
   if (window.__emitHook) window.__emitHook('pageRendered', page, pageEl);
 }
+window.renderPage = renderPage;
 
 /* ========== 通用：文本输入弹窗（Electron 不支持 prompt） ========== */
 
@@ -7475,6 +8762,29 @@ async function loadInstanceSettings(inst, gameDir, body) {
  */
 const APP_CHANGELOG = [
   {
+    version: '1.1.1',
+    date: '2026-12-09',
+    channel: 'stable',
+    items: [
+      '联机房卡换成 N 开头的短码（N0038-7874-7733-3051-2849），复制发给朋友粘贴就能进，不再是一长串地址。',
+      '有公网 IP 时直连公网地址，没有就走打洞；同一 Wi-Fi 下也能直接连本机 IP。',
+      '联机页不再单独写死深色：跟着设置里的深浅色和通透度滑杆走，卡片回到液态玻璃。',
+      '修掉房卡长串把「复制房卡」按钮挤进文字里的问题。',
+    ],
+  },
+  {
+    version: '1.0.94',
+    date: '2026-11-22',
+    channel: 'stable',
+    items: [
+      '首次启动改成四步开机向导：星云会先打招呼，再检查 Java、内存和基础设置。',
+      'Java 检测到多个版本时可以自己选；不想用现有的，也能直接下载 Java 8 / 17 / 21 / 25。',
+      '内存按物理内存和当前可用内存给出推荐值，也可以交给启动器自动分配。',
+      '基础设置里可以改游戏目录、深浅色外观和开机自启，完成后都还能在设置里改。',
+      '首次向导存在时不再自动叠旧的新手引导，避免两个弹窗同时出现。',
+    ],
+  },
+  {
     version: '1.0.93',
     date: '2026-11-22',
     channel: 'stable',
@@ -7908,6 +9218,18 @@ function changelogVersion() {
   return APP_CHANGELOG[0].version;
 }
 
+/**
+ * 仅用于界面展示：桌面三段版本的补丁段补两位（1.1.3 -> 1.1.03，1.2.0 -> 1.2.00）。
+ * 不改动任何原始版本——更新比较、IPC、update.json、Git 标签仍使用 semver 原值；
+ * 带后缀的版本（如 -android.N）与非启动器版本（模组/整合包号）原样返回。
+ */
+function padVer(v) {
+  const s = String(v == null ? '' : v).replace(/^v/i, '');
+  const m = s.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!m) return s;
+  return `${m[1]}.${m[2]}.${m[3].padStart(2, '0')}`;
+}
+
 /** 版本号只按数字段比较，和主进程 updater.compareVersion 保持一致 */
 function compareAppVersion(a, b) {
   const parts = (v) => String(v || '').replace(/^v/i, '').split(/[.\-+_]/)
@@ -7923,7 +9245,7 @@ function compareAppVersion(a, b) {
 
 function appVersionLabel() {
   const live = state && state.updateInfo && state.updateInfo.version;
-  return `v${live || APP_CHANGELOG[0].version}`;
+  return `v${padVer(live || APP_CHANGELOG[0].version)}`;
 }
 
 /**
@@ -8033,7 +9355,7 @@ function renderHome(page) {
 
     <div class="glass" style="padding:18px;margin-bottom:18px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <div style="font-size:15px;font-weight:600"><span id="changelog-version">更新日志 v${changelogVersion()}</span><span class="hint-text" style="font-size:11px;margin-left:8px">当前版本</span></div>
+        <div style="font-size:15px;font-weight:600"><span id="changelog-version">更新日志 v${padVer(changelogVersion())}</span><span class="hint-text" style="font-size:11px;margin-left:8px">当前版本</span></div>
         <button class="btn sm ghost" id="changelog-toggle">收起</button>
       </div>
       <div id="changelog-content" style="font-size:13px;line-height:1.8;color:var(--text-dim)">
@@ -11923,6 +13245,7 @@ function bindBedrockAddonPanel(root) {
 }
 
 let centerCat = 'mod';
+let centerEdition = 'java'; // 资源中心版本类型：java / bedrock / legacy
 
 function renderCenter(page) {
   const instances = state.config.instances || {};
@@ -11935,13 +13258,29 @@ function renderCenter(page) {
       <div class="glass" style="padding:36px;text-align:center">
         <div style="font-size:42px;margin-bottom:12px">🧩</div>
         <div style="font-size:15px;margin-bottom:6px">还没有任何实例</div>
-        <div class="hint-text" style="margin-bottom:20px">先下载一个游戏版本建好实例，再来下载模组和资源</div>
+        <div class="hint-text" style="margin-bottom:20px">先下载一个游戏版本建好实例，再来下载模组和资源；远古 PE 索引可以先单独查看</div>
         <button class="btn primary" id="center-empty-download">下载游戏版本</button>
+        <button class="btn ghost" id="center-empty-legacy" style="margin-left:8px">查看远古 PE 索引</button>
       </div>
     `;
     $('center-empty-download').onclick = async () => {
       const r = await openVersionInstaller({ mode: 'new' });
       if (r) renderPage('center');
+    };
+    const legacyBtn = $('center-empty-legacy');
+    if (legacyBtn) legacyBtn.onclick = () => {
+      page.innerHTML = `
+        <div class="page-title">资源中心 · 远古 PE</div>
+        <div class="page-sub">无需实例，只做索引 / 外链，不自动安装、不自动运行
+          <button class="btn ghost sm" id="center-legacy-back" style="margin-left:10px">返回</button>
+        </div>
+        <div id="center-legacy-box"></div>
+      `;
+      const back = $('center-legacy-back');
+      if (back) back.onclick = () => renderPage('center');
+      const box = $('center-legacy-box');
+      if (typeof window.renderLegacyPeCenter === 'function') window.renderLegacyPeCenter(null, box);
+      else box.innerHTML = '<div class="glass" style="padding:24px;text-align:center;color:var(--text-dim)">远古 PE 模块正在加载，请稍后重试。</div>';
     };
     return;
   }
@@ -11954,8 +13293,9 @@ function renderCenter(page) {
     </div>
 
     <div class="tabs" id="center-edition" style="display:flex;justify-content:center;margin-bottom:14px">
-      <button class="tab active" data-center-ed="java">Java 版</button>
-      <button class="tab" data-center-ed="bedrock">基岩版</button>
+      <button class="tab ${centerEdition === 'java' ? 'active' : ''}" data-center-ed="java">Java 版</button>
+      <button class="tab ${centerEdition === 'bedrock' ? 'active' : ''}" data-center-ed="bedrock">基岩版</button>
+      <button class="tab ${centerEdition === 'legacy' ? 'active' : ''}" data-center-ed="legacy">远古 PE</button>
     </div>
 
     <div class="cat-bar glass" id="cat-bar">
@@ -11967,11 +13307,18 @@ function renderCenter(page) {
     <div id="center-body"></div>
   `;
 
-  let centerEdition = 'java'; // 全局版本类型
-
   const renderCatBody = () => {
     const box = $('center-body');
+    if (!box) return; // 容器缺失时不要因 box.innerHTML 报错把切换流程打断
+    box.classList.remove('lgpe-host');
     box.innerHTML = '';
+    const catBar = $('cat-bar');
+    if (catBar) catBar.style.display = centerEdition === 'legacy' ? 'none' : '';
+    if (centerEdition === 'legacy') {
+      if (typeof window.renderLegacyPeCenter === 'function') window.renderLegacyPeCenter(inst, box);
+      else box.innerHTML = '<div class="glass" style="padding:24px;text-align:center;color:var(--text-dim)">远古 PE 模块正在加载，请稍后重新选择「远古 PE」。</div>';
+      return;
+    }
     if (centerEdition === 'bedrock') {
       box.innerHTML = bedrockAddonPanelHtml();
       bindBedrockAddonPanel(box);
@@ -11990,6 +13337,8 @@ function renderCenter(page) {
       t.classList.add('active');
       centerEdition = t.dataset.centerEd;
       renderCatBody();
+      // cat-liquid.js 在点击后自行重算滑块；版本显隐切换再补一次延迟兜底
+      setTimeout(() => window.syncCatBarThumb && window.syncCatBarThumb(), 80);
     };
   });
 
@@ -12002,6 +13351,7 @@ function renderCenter(page) {
   });
 
   renderCatBody();
+  setTimeout(() => window.syncCatBarThumb && window.syncCatBarThumb(), 60);
 
   const impBtn = $('center-import');
   if (impBtn) impBtn.onclick = () => importViaDialog();
@@ -12795,7 +14145,7 @@ function renderServers(page) {
     <div class="lan-grid">
       <div class="glass lan-card lan-wide" id="lan-card-unified">
         <div class="lan-title">🌐 联机中心<span class="lan-ok" id="hub-badge">星云直连 + 全启动器</span><button class="btn sm lan-leave" id="hub-leave" type="button">退出联机</button></div>
-        <div class="lan-desc">加入和创建已经分开：加入页只放加入相关，创建页只放开房相关，互不混用。通用通道支持 P 邀请码、U 房号、12 位 EasyTier 房号、IP / 域名直连；星云直连单独保留，仅星云启动器内部使用。<br>Frp、ZeroTier、Tailscale、Radmin 等给出最终地址的工具也能直接进服。</div>
+        <div class="lan-desc">房主在「创建房间」选星云直连 → 生成一张房卡 → 发给朋友；朋友在「加入房间」粘贴房卡，直接进你的世界。<br>不用公网 IP、不用装别的软件；同一个 Wi-Fi 也可以直接填本机 IP 连。</div>
 
         <div class="tabs" id="hub-tabs" style="margin-top:14px">
           <button class="tab active" data-hub-tab="join" type="button">加入房间</button>
@@ -12810,7 +14160,7 @@ function renderServers(page) {
             <div class="tc-panel">
               <div class="field">
                 <label>房卡 / 邀请码 / 房号</label>
-                <input class="input" id="unified-code" placeholder="P0ABB-017LK-S1DZ1-0205E、U/RFT2-KZDQ-E9P5-1BJT、127.0.0.1:25565；内部星云房卡 NEBULA:房间@地址">
+                <input class="input" id="unified-code" placeholder="N4821-9037-5514-2260-8834-1177、P0ABB-017LK-S1DZ1-0205E、U/RFT2-KZDQ-E9P5-1BJT、127.0.0.1:25565">
               </div>
               <div class="field">
                 <label>星云房间名（仅内部房卡没带名字时用）</label>
@@ -12906,11 +14256,19 @@ function renderServers(page) {
               <div class="field">
                 <label>联机方式</label>
                 <select class="input" id="hub-method">
+                  <option value="nebula">星云直连（内置，星云启动器之间最快）</option>
                   <option value="pcl">PCL 邀请码：PCL2 等可粘贴</option>
                   <option value="tc">陶瓦房号：HMCL / FCL / PCL CE</option>
                   <option value="easy">EasyTier 房间：任意 EasyTier 工具</option>
-                  <option value="nebula">星云直连（仅星云内部）</option>
+                  <option value="edge">星云公网中继（需 edge 服务器）</option>
                 </select>
+              </div>
+              <div class="field" id="hub-edge-field" hidden>
+                <label>edge 控制地址</label>
+                <input class="input" id="hub-edge-control" placeholder="edge.example.com:9443">
+                <label style="margin-top:8px">访问口令（可选）</label>
+                <input class="input" id="hub-edge-token" placeholder="edge 服务端的 -token">
+                <div class="hint-text">房主不用公网 IP；开房后返回一个公网 TCP/UDP 地址，朋友直接填。</div>
               </div>
               <div class="field" id="hub-host-node-field" hidden>
                 <label>PCL 自定义节点（可选）</label>
@@ -12928,7 +14286,7 @@ function renderServers(page) {
                 <div class="lan-ips" id="hub-et-probe-box" style="display:none"></div>
               </div>
               <button class="btn primary" id="hub-host" type="button">创建房间</button>
-              <div class="hint-text" id="hub-host-hint">通用通道默认走 PCL 邀请码，PCL / 陶瓦 / EasyTier 可跨启动器加入；星云直连是内部独立通道，只和星云启动器互连。</div>
+              <div class="hint-text" id="hub-host-hint">默认走星云直连：生成一张房卡，朋友（也用星云）粘进来就能进你的世界，不用公网 IP、不用装别的东西。想让 PCL / 陶瓦 / EasyTier 的人进来，就切到对应通道。</div>
 
               <details id="hub-host-manual" hidden style="margin-top:12px">
                 <summary style="cursor:pointer;font-weight:600;font-size:13px">EasyTier 手动参数建房（给其他 EasyTier 工具用）</summary>
@@ -13304,27 +14662,30 @@ function renderServers(page) {
 
   const hubMethodSel = $('hub-method');
   const hubSyncMethod = () => {
-    const m = (hubMethodSel && hubMethodSel.value) || 'pcl';
+    const m = (hubMethodSel && hubMethodSel.value) || 'nebula';
     const nameField = $('hub-name-field');
     const playerField = $('hub-host-player-field');
     const editionField = $('hub-edition-field');
     const portField = $('hub-port-field');
     const nodeField = $('hub-host-node-field');
     const etField = $('hub-host-et-field');
+    const edgeField = $('hub-edge-field');
     const manualBox = $('hub-host-manual');
     const hint = $('hub-host-hint');
-    const showName = m === 'nebula' || m === 'tc' || m === 'easy';
+    const showName = m === 'nebula' || m === 'tc' || m === 'easy' || m === 'edge';
     const showPlayer = m === 'tc';
-    const showEdition = m === 'nebula';
-    const showPort = m === 'nebula' || m === 'pcl';
+    const showEdition = m === 'nebula' || m === 'edge';
+    const showPort = m === 'nebula' || m === 'pcl' || m === 'edge';
     const showNode = m === 'pcl';
     const showEt = m === 'easy';
+    const showEdge = m === 'edge';
     if (nameField) nameField.hidden = !showName;
     if (playerField) playerField.hidden = !showPlayer;
     if (editionField) editionField.hidden = !showEdition;
     if (portField) portField.hidden = !showPort;
     if (nodeField) nodeField.hidden = !showNode;
     if (etField) etField.hidden = !showEt;
+    if (edgeField) edgeField.hidden = !showEdge;
     if (manualBox) manualBox.hidden = !showEt;
     if (hint) {
       hint.textContent = m === 'pcl'
@@ -13335,7 +14696,9 @@ function renderServers(page) {
             ? '生成 12 位房间号，任意 EasyTier 工具都能用；房主和客人都要能连上节点。'
             : m === 'nebula'
               ? '仅星云启动器内部使用；只和星云客户端互连，不与其他启动器混连。'
-              : '';
+              : m === 'edge'
+                ? '需要一台已部署的 edge 服务端；开房后返回公网地址，任何启动器都能填地址加入。'
+                : '';
     }
   };
   if (hubMethodSel) {
@@ -14125,7 +15488,8 @@ function renderServers(page) {
     };
 
     // 星云内部直连：私有码，只有星云客户端能解
-    if (upper.startsWith('NEBULA-DIRECT:')) {
+    const isNCard = /^N[0-9\s-]{10,}$/i.test(raw.trim());
+    if (upper.startsWith('NEBULA-DIRECT:') || isNCard) {
       setHint('已识别为星云内部直连房卡，正在加入…');
       await hubLeaveAll();
       hubSetStatus('正在加入星云内部直连（自研直连核心，无需管理员）…');
@@ -14216,7 +15580,7 @@ function renderServers(page) {
   let hubBusy = false;
   const hubHost = async () => {
     if (hubBusy) return;
-    const method = ($('hub-method') && $('hub-method').value) || 'pcl';
+    const method = ($('hub-method') && $('hub-method').value) || 'nebula';
     const name = ($('hub-host-name') && $('hub-host-name').value.trim()) || 'nebula';
     const edition = ($('hub-host-edition') && $('hub-host-edition').value) || 'java';
     const port = Number(($('hub-host-port') && $('hub-host-port').value.trim()) || (edition === 'bedrock' ? 19132 : 25565));
@@ -14252,18 +15616,39 @@ function renderServers(page) {
       await hubLeaveAll();
 
       if (method === 'nebula') {
-        hubSetStatus('正在开星云内部直连房间（私有码 + 自研直连核心）…');
+        hubSetStatus('正在开星云直连房间，查公网地址大概几秒…');
         const r = await api.nebulaInternalHost({ room: name, gamePort: port });
         const card = r.code;
         state.nbHostCard = card;
-        hubSetStatus(`星云内部直连已开房 · 房间 <b>${escapeHtml(name)}</b>，等星云启动器加入`);
-        hubSetRoom(`星云内部房卡（私有码，只有星云启动器能解）：<br><span class="lan-ip tc-code">${escapeHtml(card)}</span>`
+        hubSetStatus(`星云直连已开房 · 把下面的房卡发给朋友`);
+        hubSetRoom(`星云房卡（N 开头，只有星云启动器能识别）：<br><span class="lan-ip tc-code">${escapeHtml(card)}</span>`
           + `<button class="btn sm" data-hub-copy="${escapeHtml(card)}" type="button">复制房卡</button>`
           + `<br>房主虚拟地址：<span class="lan-ip">${escapeHtml(r.address)}</span>`
           + `<br><span class="hint-text">朋友用星云启动器在「联机中心 → 加入房间」粘贴这张房卡；其他启动器无法加入。</span>`);
-        toast('星云内部直连房卡已生成');
+        toast('星云房卡已生成，复制发给朋友');
         if (await launchGame('正在启动游戏，进世界后按 Esc →「对局域网开放」…')) {
           hubSetStatus(`星云内部直连已开房 · 房间 <b>${escapeHtml(name)}</b>；游戏已启动，进世界后按 Esc 开放局域网`);
+        }
+        return;
+      }
+
+      if (method === 'edge') {
+        const control = ($('hub-edge-control') && $('hub-edge-control').value.trim()) || '';
+        const token = ($('hub-edge-token') && $('hub-edge-token').value.trim()) || '';
+        if (!control) return toast('先填 edge 控制地址', true);
+        hubSetStatus('正在通过 edge 服务器开房，公网端口分配可能要几秒…');
+        const r = await api.nebulaHost({
+          room: name, edition,
+          gameAddr: `127.0.0.1:${port}`, tcpGameAddr: `127.0.0.1:${port}`,
+          edgeControl: control, edgeToken: token, stun: true,
+        });
+        hubSetStatus(`公网中继已开房 · 房间 <b>${escapeHtml(name)}</b>`);
+        hubSetRoom(`公网地址（任何启动器都能填）：<br><span class="lan-ip tc-code">${escapeHtml(r.code)}</span>`
+          + `<button class="btn sm" data-hub-copy="${escapeHtml(r.code)}" type="button">复制地址</button>`
+          + `<br><span class="hint-text">朋友直接连这个地址；房主不需要公网 IP，也不需要路由器映射。</span>`);
+        toast(`公网中继地址：${r.code}`);
+        if (await launchGame('正在启动游戏，进世界后按 Esc →「对局域网开放」…')) {
+          hubSetStatus(`公网中继已开房；游戏已启动，进世界后按 Esc 开放局域网`);
         }
         return;
       }
@@ -14457,9 +15842,8 @@ function renderServers(page) {
       nbSetStatus(`房主 · 房间 <b>${escapeHtml(s.room || '')}</b> · 成员 ${(s.peers || []).length} 人`);
       if (s.code) {
         const card = state.nbHostCard || `NEBULA:${encodeURIComponent(s.room || 'nebula')}@${s.code}`;
-        nbSetRoom(`星云房卡（只支持星云启动器）：<br><span class="lan-ip tc-code">${escapeHtml(card)}</span>`
-          + `<button class="btn sm" data-nb-copy="${escapeHtml(card)}" type="button">复制房卡</button>`
-          + `<br>原始地址：<span class="lan-ip">${escapeHtml(s.code)}</span>`);
+        nbSetRoom(`星云房卡（N 开头，发给朋友粘贴就能进）：<br><span class="lan-ip tc-code">${escapeHtml(card)}</span>`
+          + `<button class="btn sm" data-nb-copy="${escapeHtml(card)}" type="button">复制房卡</button>`);
       }
     } else if (s.role === 'guest') {
       nbSetStatus(`已加入 · 房间 <b>${escapeHtml(s.room || '')}</b> · 成员 ${(s.peers || []).length} 人`);
@@ -14536,6 +15920,13 @@ function renderServers(page) {
     nbSetBusy(true);
     nbSetStatus('正在加入房间…');
     try {
+      const addr = /^([a-z0-9.-]+):(\d{1,5})$/i.exec(code);
+      if (addr && Number(addr[2]) > 0 && Number(addr[2]) < 65536) {
+        const r = await api.nebulaJoinEdge({ addr: code });
+        nbShowState({ role: 'guest', room: code, udpAddr: r.udpAddr, tcpAddr: r.tcpAddr, peers: [] });
+        toast('已连接公网地址，Java 连 ' + r.tcpAddr + '，基岩连 ' + r.udpAddr);
+        return;
+      }
       const r = await api.nebulaJoin({ room, roomAddr: code, udpPort: 19133, tcpPort: 25566, stun: true });
       nbShowState({ role: 'guest', room, udpAddr: r.udpAddr, tcpAddr: r.tcpAddr, peers: [] });
       toast('已加入，Java 连 ' + r.tcpAddr + '，基岩连 ' + r.udpAddr);
@@ -16323,6 +17714,19 @@ function skinPreviewCard(imgUrl, title, sub, buttons) {
     </div>`;
 }
 
+/** 皮肤站材质库专用卡片：缩略图 + 文字占一行，按钮在下面独占一行（两个按钮并排不挤） */
+function libPreviewCard(imgUrl, title, sub, buttons) {
+  return `
+    <div class="skin-cell lib-cell">
+      <div class="skin-thumb"><img src="${escapeHtml(imgUrl)}" alt="" loading="lazy" onerror="this.classList.add('bad')"></div>
+      <div class="skin-meta">
+        <div class="skin-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+        <div class="skin-sub" title="${escapeHtml(sub || '')}">${escapeHtml(sub || '')}</div>
+      </div>
+      <div class="skin-acts">${buttons || ''}</div>
+    </div>`;
+}
+
 /* ---------- 本地皮肤渲染：直接读皮肤纹理画头像 / 全身，用的就是「我们的皮肤」 ---------- */
 // 纹理里的部位坐标（原版 64x32 / 64x64 通用；左臂左腿只有 64x64 才自带，否则镜像右臂右腿）
 const SKIN_UV = {
@@ -16563,32 +17967,36 @@ function renderSkins(page) {
   page.innerHTML = `
     <div class="skin-center">
     <div class="page-title">皮肤中心</div>
-    <div class="page-sub">更换皮肤 · 按玩家 ID 扒皮肤 · 浏览皮肤站公开皮肤库</div>
+    <div class="page-sub">更换皮肤 · 按玩家 ID 扒皮肤 · 皮肤站材质库一键换装</div>
 
     <div class="skin-hero">
       <div class="panel skin-preview-panel">
-        <div style="display:flex;justify-content:center;gap:22px;align-items:flex-end;margin-bottom:14px">
-          <div>
-            <canvas id="skin-head" class="skin-head-canvas" width="96" height="96"></canvas>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:8px">头像</div>
+        <div class="skin-stage">
+          <div class="skin-avatar-group">
+            <div class="skin-slot skin-slot-head">
+              <canvas id="skin-head" class="skin-head-canvas" width="96" height="96"></canvas>
+              <span class="skin-slot-label">头像</span>
+            </div>
+            <div class="skin-slot skin-slot-body" id="skin-body-wrap">
+              <canvas id="skin-body" class="skin-body-canvas" width="96" height="192"></canvas>
+              <span class="skin-slot-label">全身</span>
+            </div>
+            <div class="skin-slot skin-slot-body" id="skin-3d-wrap" style="display:none">
+              <canvas id="skin-3d" class="skin-body-canvas" width="130" height="210" style="cursor:grab;touch-action:none"></canvas>
+              <span class="skin-slot-label">3D · 拖动旋转</span>
+            </div>
           </div>
-          <div id="skin-body-wrap">
-            <canvas id="skin-body" class="skin-body-canvas" width="96" height="192"></canvas>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:8px">全身</div>
-          </div>
-          <div id="skin-3d-wrap" style="display:none">
-            <canvas id="skin-3d" class="skin-body-canvas" width="130" height="210" style="cursor:grab;touch-action:none"></canvas>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:8px">3D · 拖动旋转</div>
+          <div class="skin-seg" role="group" aria-label="预览模式">
+            <button class="skin-seg-btn is-on" id="skin-view-2d" type="button">2D</button>
+            <button class="skin-seg-btn" id="skin-view-3d" type="button">3D</button>
           </div>
         </div>
-        <div style="display:flex;justify-content:center;gap:8px;margin-bottom:12px">
-          <button class="btn sm" id="skin-view-2d" type="button">2D</button>
-          <button class="btn sm ghost" id="skin-view-3d" type="button">3D</button>
+        <div class="skin-id">
+          <div class="skin-id-name">${escapeHtml(name)}</div>
+          <div class="skin-id-tag">${acc ? (isMs ? '微软正版' : acc.type === 'yggdrasil' ? '外置皮肤站' : '离线账号') : '未登录'}</div>
         </div>
-        <div style="font-size:15px;font-weight:800">${escapeHtml(name)}</div>
-        <div style="font-size:12px;color:var(--text-dim);margin-top:4px">${acc ? (isMs ? '微软正版' : acc.type === 'yggdrasil' ? '外置皮肤站' : '离线账号') : '未登录'}</div>
-        <div class="hint-text" id="skin-src" style="margin-top:8px">正在读取当前皮肤…</div>
-        <button class="btn sm" id="skin-src-reset" type="button" style="display:none;margin-top:8px">用回当前皮肤</button>
+        <div class="skin-src-line" id="skin-src">正在读取当前皮肤…</div>
+        <button class="skin-reset" id="skin-src-reset" type="button" style="display:none">用回当前皮肤</button>
       </div>
 
       <div class="skin-hero-right">
@@ -16638,18 +18046,32 @@ function renderSkins(page) {
     </div>
 
     <div class="panel skin-panel skin-full">
-      <div class="section-title">皮肤站皮肤库</div>
-      <div class="row skin-actions skin-station-actions">
-        <select class="input" id="skin-station" style="width:200px">
+      <div class="row skin-panel-head">
+        <div class="section-title">皮肤站材质库</div>
+        <div class="skin-lib-tabs" id="skin-lib-tabs">
+          <button class="btn sm primary" data-lib-kind="all" type="button">全部</button>
+          <button class="btn sm ghost" data-lib-kind="skin" type="button">皮肤</button>
+          <button class="btn sm ghost" data-lib-kind="cape" type="button">披风</button>
+        </div>
+      </div>
+      <div class="skin-toolbar">
+        <select class="input skin-select" id="skin-station" style="width:200px">
           ${stations.map((s) => `<option value="${escapeHtml(stationRoot(s))}">${escapeHtml(s.name)}</option>`).join('')
             || '<option value="https://littleskin.cn">LittleSkin</option>'}
         </select>
-        <input class="input" id="skin-lib-query" placeholder="关键词（可留空）" style="flex:1;min-width:160px">
-        <button class="btn primary" id="skin-lib-go" type="button">浏览</button>
-        <button class="btn" id="skin-lib-prev" type="button">上一页</button>
-        <button class="btn" id="skin-lib-next" type="button">下一页</button>
+        <select class="input skin-select" id="skin-lib-sort" style="width:132px">
+          <option value="time">最新上传</option>
+          <option value="likes">最多点赞</option>
+        </select>
+        <input class="input skin-search" id="skin-lib-query" placeholder="关键词（可留空）" style="flex:1;min-width:160px">
+        <button class="btn primary skin-go" id="skin-lib-go" type="button">浏览</button>
+        <div class="skin-pager">
+          <button class="skin-page-btn" id="skin-lib-prev" type="button">上一页</button>
+          <button class="skin-page-btn" id="skin-lib-next" type="button">下一页</button>
+        </div>
       </div>
-      <div id="skin-lib" class="skin-grid"><div class="hint-text">还没有加载皮肤站皮肤，点「浏览」试试</div></div>
+      <div class="hint-text skin-hint" id="skin-lib-tip">点「用到角色」会直接换到当前皮肤站账号上（走 Blessing Skin 上传接口），「保存」只存本地。</div>
+      <div id="skin-lib" class="skin-grid"><div class="hint-text">还没有加载材质，点「浏览」试试</div></div>
     </div>
 
     <div class="skin-split">
@@ -16664,9 +18086,11 @@ function renderSkins(page) {
 
       <div class="panel skin-panel">
         <div class="section-title">斗篷库</div>
-        <div class="hint-text skin-hint">64×32 或 64×64 PNG 格式，导入后立刻生效并记进「最近使用斗篷」</div>
+        <div class="hint-text skin-hint">64×32 或 64×64 PNG（HD 材质会自动缩回原版尺寸）；导入后立刻生效并记进「最近使用斗篷」</div>
         <div id="cape-local" class="skin-grid"><div class="hint-text">加载中…</div></div>
         <button class="btn sm" id="cape-pick" type="button" style="margin-top:10px;width:100%">导入披风文件 (.png)</button>
+        <button class="btn sm" id="cape-open-closet" type="button" style="margin-top:8px;width:100%">去皮肤站上传自绘披风</button>
+        <div class="hint-text" style="margin-top:8px">游戏里的披风只能落到皮肤站账号上，而皮肤站现在只允许在网页衣柜上传自己的文件；启动器这边负责「把库里已有的披风一键换到角色」（上面切换到「披风」分类，点「用到角色」）。</div>
       </div>
     </div>
     </div>
@@ -16717,12 +18141,17 @@ function renderSkins(page) {
   const setSkinView = (mode) => {
     const bodyWrap = $('skin-body-wrap');
     const d3Wrap = $('skin-3d-wrap');
+    const stage = document.querySelector('.skin-center .skin-stage');
     if (bodyWrap) bodyWrap.style.display = mode === '3d' ? 'none' : '';
     if (d3Wrap) d3Wrap.style.display = mode === '3d' ? '' : 'none';
+    if (stage) {
+      if (mode === '3d') stage.setAttribute('data-view', '3d');
+      else stage.removeAttribute('data-view');
+    }
     const b2 = $('skin-view-2d');
     const b3 = $('skin-view-3d');
-    if (b2) b2.classList.toggle('ghost', mode === '3d');
-    if (b3) b3.classList.toggle('ghost', mode !== '3d');
+    if (b2) b2.classList.toggle('is-on', mode !== '3d');
+    if (b3) b3.classList.toggle('is-on', mode === '3d');
     if (mode === '3d') refreshSkinPreview();
   };
   if ($('skin-view-2d')) $('skin-view-2d').onclick = () => setSkinView('2d');
@@ -16835,8 +18264,59 @@ function renderSkins(page) {
     }
   };
 
-  /* ---------- 皮肤库浏览 ---------- */
+  /* ---------- 皮肤站材质库 ---------- */
   const libBox = $('skin-lib');
+  let libKind = 'all';
+  let libSort = 'time';
+
+  const setLibTip = (text) => {
+    const tip = $('skin-lib-tip');
+    if (tip && tip.isConnected) tip.textContent = text;
+  };
+
+  const saveLibItem = async (url, label, kind) => {
+    showLoading('正在保存…');
+    try {
+      if (kind === 'cape') {
+        await api.capeDownload(url, label);
+        toast('披风已存到斗篷库');
+        loadLocalCapes();
+        loadCapeHistory();
+      } else {
+        await api.skinDownload(url, label);
+        toast('皮肤已存到本地库');
+        loadLocalSkins();
+        loadHistory();
+      }
+    } catch (e) {
+      toast('保存失败：' + e.message, true);
+    } finally {
+      hideLoading();
+    }
+  };
+
+  const applyLibItem = async (root, tid, kind) => {
+    if (!acc || acc.type !== 'yggdrasil') {
+      return toast('「用到角色」需要皮肤站账号，先到账号页用 LittleSkin 登录', true);
+    }
+    showLoading('正在换到你的角色…');
+    try {
+      const r = await api.skinApplyStation(root, Number(tid), kind);
+      toast(r.kind === 'cape' ? `披风已换到角色「${r.player}」` : `皮肤已换到角色「${r.player}」`, false, {
+        desc: '进游戏即可看到（皮肤站已生效）',
+      });
+      refreshSkinPreview();
+      resetAccountHead();
+      loadHistory();
+      loadLocalSkins();
+      loadLocalCapes();
+      loadCapeHistory();
+    } catch (e) {
+      toast('换装失败：' + e.message, true);
+    } finally {
+      hideLoading();
+    }
+  };
 
   const loadLibrary = async (page) => {
     const root = $('skin-station').value;
@@ -16844,41 +18324,63 @@ function renderSkins(page) {
     skinLibPage = Math.max(1, page);
     libBox.innerHTML = '<div class="hint-text">加载中…</div>';
     try {
-      const res = await api.skinLibrary(root, q, skinLibPage);
+      const res = await api.skinLibrary(root, q, skinLibPage, { kind: libKind, sort: libSort });
       if (!libBox.isConnected) return;
       if (!res.items.length) {
-        libBox.innerHTML = '<div class="hint-text">没有解析到皮肤（该站皮肤库可能需要登录，或页面结构不同）</div>';
+        libBox.innerHTML = '<div class="hint-text">这一页没有材质，换个分类或关键词再试</div>';
+        setLibTip('没找到结果。关键词支持中文名、作者名。');
         return;
       }
-      libBox.innerHTML = res.items.map((it) => skinPreviewCard(
-        it.url,
-        it.hash.slice(0, 10),
-        '点击保存到本地',
-        `<button class="btn sm" data-save-skin="${escapeHtml(it.url)}" data-label="lib-${it.hash.slice(0, 8)}">保存</button>`,
-      )).join('');
-      libBox.querySelectorAll('[data-save-skin]').forEach((b) => {
-        b.onclick = async () => {
-          showLoading('正在保存…');
-          try {
-            await api.skinDownload(b.dataset.saveSkin, b.dataset.label);
-            toast('已保存到本地皮肤库');
-            loadLocalSkins();
-            loadHistory();
-          } catch (e) {
-            toast('保存失败：' + e.message, true);
-          } finally {
-            hideLoading();
-          }
-        };
+      const canApply = !!(acc && acc.type === 'yggdrasil');
+      const kindLabel = { all: '全部', skin: '皮肤', cape: '披风' }[libKind] || '全部';
+      setLibTip(`第 ${res.page} 页 · ${kindLabel} · ${libSort === 'likes' ? '最多点赞' : '最新上传'}${res.legacy ? '（该站只支持页面抓取）' : ''}`
+        + (canApply ? '' : ' · 「用到角色」需皮肤站账号登录'));
+
+      libBox.innerHTML = res.items.map((it) => {
+        const kindText = it.kind === 'cape' ? '披风' : (it.model === 'slim' ? '纤细皮肤' : '经典皮肤');
+        const sub = [kindText, it.hd ? 'HD' : '', it.author ? '@' + it.author : '', it.likes ? '♥ ' + it.likes : '']
+          .filter(Boolean).join(' · ');
+        const btns = [
+          it.tid ? `<button class="btn sm ${canApply ? 'primary' : 'ghost'}" data-apply-tid="${it.tid}" data-apply-kind="${it.kind}">用到角色</button>` : '',
+          `<button class="btn sm" data-save-lib="${escapeHtml(it.rawUrl)}" data-label="${escapeHtml(it.name)}" data-kind="${it.kind}">保存</button>`,
+        ].filter(Boolean).join('');
+        return libPreviewCard(it.thumbUrl || it.rawUrl, it.name, sub, btns);
+      }).join('');
+
+      libBox.querySelectorAll('[data-apply-tid]').forEach((b) => {
+        b.onclick = () => applyLibItem($('skin-station').value, b.dataset.applyTid, b.dataset.applyKind);
+      });
+      libBox.querySelectorAll('[data-save-lib]').forEach((b) => {
+        b.onclick = () => saveLibItem(b.dataset.saveLib, b.dataset.label, b.dataset.kind);
       });
     } catch (e) {
       if (libBox.isConnected) libBox.innerHTML = `<div class="hint-text">${escapeHtml(e.message)}</div>`;
+      setLibTip('加载失败：' + e.message);
     }
   };
 
+  $('skin-lib-tabs').querySelectorAll('[data-lib-kind]').forEach((b) => {
+    b.onclick = () => {
+      libKind = b.dataset.libKind;
+      $('skin-lib-tabs').querySelectorAll('[data-lib-kind]').forEach((x) => {
+        x.classList.toggle('primary', x === b);
+        x.classList.toggle('ghost', x !== b);
+      });
+      loadLibrary(1);
+    };
+  });
+  $('skin-lib-sort').onchange = () => {
+    libSort = $('skin-lib-sort').value;
+    loadLibrary(1);
+  };
   $('skin-lib-go').onclick = () => loadLibrary(1);
   $('skin-lib-prev').onclick = () => loadLibrary(Math.max(1, skinLibPage - 1));
   $('skin-lib-next').onclick = () => loadLibrary(skinLibPage + 1);
+
+  // 进页面就自动拉一页，省得玩家不知道要点「浏览」
+  setTimeout(() => {
+    if (libBox.isConnected && !libBox.querySelector('.skin-cell')) loadLibrary(1);
+  }, 260);
 
   /* ---------- 最近使用 ---------- */
   // 「使用」动作：最近使用区与本地皮肤库共用
@@ -17105,6 +18607,11 @@ function renderSkins(page) {
   loadLocalCapes();
   loadCapeHistory();
 
+  $('cape-open-closet').onclick = () => {
+    const root = stationRoot((state.config.skinStations || [])[0] || 'https://littleskin.cn');
+    api.browserOpen(`${root}/user/closet`);
+  };
+
   $('cape-pick').onclick = async () => {
     const r = await api.pickFile([{ name: 'PNG 图片', extensions: ['png'] }]);
     if (!r) return;
@@ -17147,6 +18654,7 @@ const DL_KINDS = {
   server: { label: '服务端', ico: '🖥️' },
   'server-mod': { label: '服务端模组', ico: '🧩' },
   update: { label: '启动器更新', ico: '⬆️' },
+  'legacy-pe': { label: '远古 PE', ico: '🧱' },
   file: { label: '文件', ico: '📄' },
 };
 
@@ -19284,7 +20792,7 @@ function paintUpdateDot() {
   const av = $('top-avatar');
   if (av) {
     av.classList.toggle('has-update', on);
-    av.title = on ? `发现新版本 v${pendingUpdate.latest}` : '';
+    av.title = on ? `发现新版本 v${padVer(pendingUpdate.latest)}` : '';
   }
   const badge = $('hero-badge-update');
   if (badge) badge.hidden = !on;
@@ -19335,7 +20843,7 @@ async function checkUpdate(silent = false) {
     }
     if (!silent) toast(res.platform === 'android'
       ? `手机版版本 v${res.latest}，可在下载页获取`
-      : (res.hasUpdate ? `发现新版本 v${res.latest}（${updateChannelLabel(channel)}）` : '已是最新版'));
+      : (res.hasUpdate ? `发现新版本 v${padVer(res.latest)}（${updateChannelLabel(channel)}）` : '已是最新版'));
     return res;
   } catch (e) {
     if (!silent) toast(`检查更新失败：${e.message}`, true);
@@ -20090,6 +21598,19 @@ async function runCloudBackup(withSaves) {
   }
 }
 
+// 语言下拉：13 项，选项名用各自母语书写（不翻译），当前生效项打勾
+const LANG_ORDER = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR', 'ru', 'it', 'tr'];
+function langOptionsHtml() {
+  const i = window.i18n;
+  const labels = (i && i.labels) || {};
+  const cur = (i && i.lang) || 'zh-CN';
+  return LANG_ORDER.map((code) => {
+    const name = code === 'auto' ? t('settings.language.auto') : (labels[code] || code);
+    const mark = code === cur ? ' · ✓' : '';
+    return `<option value="${code}" data-no-i18n>${name}${mark}</option>`;
+  }).join('');
+}
+
 function renderSettings(page) {
   const c = state.config;
   // 并发线程数：配置缺失 / 非法时按默认 64 显示
@@ -20109,7 +21630,7 @@ function renderSettings(page) {
           <input type="color" id="accent-picker" class="accent-picker-native" title="自己挑一个颜色" value="#0a84ff">
           <input class="input" id="accent-hex" maxlength="7" placeholder="#0A84FF" spellcheck="false" style="width:110px">
           <button class="btn sm" id="accent-apply" type="button">用这个颜色</button>
-          <span class="hint-text">也可以直接填色号，比如 #7C3AED</span>
+          <span class="hint-text" data-i18n="hint.accent">也可以直接填色号，比如 #7C3AED</span>
         </div>
       </div>
       <div class="field">
@@ -20128,27 +21649,27 @@ function renderSettings(page) {
           <button class="btn sm" id="splash-open-themes" type="button">打开主题目录</button>
           <span class="hint-text" id="splash-import-hint"></span>
         </div>
-        <div class="hint-text" id="splash-theme-hint">主题包放在配置目录的 themes 文件夹；缺文件或 manifest 损坏会自动回落默认。</div>
+        <div class="hint-text" id="splash-theme-hint" data-i18n="hint.splash">主题包放在配置目录的 themes 文件夹；缺文件或 manifest 损坏会自动回落默认。</div>
       </div>
       <div class="field">
         <label>液态玻璃 · 材质</label>
         <div class="ui-opts" id="ui-material"></div>
-        <div class="hint-text">透明＝苹果 Liquid Glass 的半透明玻璃（保留薄玻璃底 + 背景模糊 + 亮边，不会透得太狠） · 亚克力＝半透明 + 强模糊 + 明显细颗粒磨砂 · 不透明＝近实心、文字最锐 · 滑杆可连续微调通透度（窗口恒为实心，不会透出桌面）</div>
+        <div class="hint-text" data-i18n="hint.glass.material">透明＝苹果 Liquid Glass 的半透明玻璃（保留薄玻璃底 + 背景模糊 + 亮边，不会透得太狠） · 亚克力＝半透明 + 强模糊 + 明显细颗粒磨砂 · 不透明＝近实心、文字最锐 · 滑杆可连续微调通透度（窗口恒为实心，不会透出桌面）</div>
       </div>
       <div class="field">
-        <label>液态玻璃 · 通透度</label>
+        <label>液态玻璃 · 强度</label>
         <div class="ui-slider-row">
           <input class="ui-slider" id="ui-glass" type="range" min="0" max="100" step="1" value="55">
           <span class="ui-slider-val" id="ui-glass-val">55%</span>
         </div>
-        <label class="ui-check"><input type="checkbox" id="ui-glass-auto" checked> 窗口切到后台时自动收一档（省电）</label>
+        <label class="ui-check"><input type="checkbox" id="ui-glass-auto" checked> <span data-i18n="hint.glass.auto">窗口切到后台时自动收一档（省电）</span></label>
         <div class="hint-text" id="ui-glass-hint"></div>
       </div>
       <div class="field">
         <label>内置精选壁纸</label>
         <div class="wall-photo-grid" id="wall-photo-grid"></div>
         <button class="btn wall-more-btn" id="wall-more-btn" type="button">更多壁纸 · 24 张 <span>→</span></button>
-        <div class="hint-text">已经打包进安装包，离线可用；来自 Unsplash，遵循 Unsplash License。</div>
+        <div class="hint-text" data-i18n="hint.wall.builtin">已经打包进安装包，离线可用；来自 Unsplash，遵循 Unsplash License。</div>
       </div>
       <div class="field">
         <label>自定义背景</label>
@@ -20169,7 +21690,7 @@ function renderSettings(page) {
       <div class="field">
         <label>界面渲染器</label>
         <div class="ui-opts" id="ui-renderer"></div>
-        <div class="hint-text">桌面渲染器＝当前完整布局；手机适配＝ZL2 风格左侧图标导航 + 单列紧凑布局，适合 Android 和窄屏窗口。Windows 可直接切换预览，Linux / macOS 客户端后续接入。</div>
+        <div class="hint-text" data-i18n="hint.renderer">桌面渲染器＝当前完整布局；手机适配＝ZL2 风格左侧图标导航 + 单列紧凑布局，适合 Android 和窄屏窗口。Windows 可直接切换预览，Linux / macOS 客户端后续接入。</div>
       </div>
       <div class="field">
         <label>背景氛围</label>
@@ -20182,7 +21703,7 @@ function renderSettings(page) {
       <div class="field">
         <label>高对比度</label>
         <div class="ui-opts" id="ui-contrast"></div>
-        <div class="hint-text">加深文字与边框、减弱背景干扰，适合投影或强光环境</div>
+        <div class="hint-text" data-i18n="hint.contrast">加深文字与边框、减弱背景干扰，适合投影或强光环境</div>
       </div>
     </div>
 
@@ -20393,28 +21914,24 @@ function renderSettings(page) {
     </div>
 
     <div class="glass" style="padding:22px;margin-bottom:18px">
-      <div class="page-title" style="font-size:17px;margin-bottom:16px">语言 / Language</div>
+      <div class="page-title" style="font-size:17px;margin-bottom:16px">${t('settings.language')}</div>
       <div class="field">
-        <label>界面语言</label>
-        <select class="input" id="set-lang">
-          <option value="auto">跟随系统</option>
-          <option value="zh-CN">简体中文</option>
-          <option value="zh-TW">繁體中文（台灣）</option>
-          <option value="en">English</option>
-        </select>
+        <label>${t('settings.language')}</label>
+        <select class="input" id="set-lang">${langOptionsHtml()}</select>
       </div>
-      <div class="hint-text">切换后立即生效；当前语言将保存到配置。</div>
+      <div class="hint-text">切换后立即生效，界面会重新加载；语言名按各自母语显示。中文、English 为完整包，其余语种为核心包（骨架与高频短语已本地化，长句回退英文）。</div>
     </div>
 
     <div class="glass" style="padding:22px">
       <div class="page-title" style="font-size:17px;margin-bottom:16px">下载</div>
       <div class="field">
-        <label>游戏文件下载源</label>
+        <label>下载源（全局）</label>
         <select class="input" id="set-mirror">
           <option value="bmcl">BMCLAPI 国内镜像（推荐）</option>
           <option value="official">Mojang 官方源</option>
         </select>
       </div>
+      <div class="hint-text" style="margin:-6px 0 4px">这里改的是三类文件的总开关；下方「下载源（逐项）」可以给版本清单 / 依赖库 / 资源文件单独指定，逐项设置优先。</div>
       <div class="field" style="display:flex;align-items:center;gap:12px">
         <label class="switch">
           <input type="checkbox" id="set-snapshots" ${c.showSnapshots === false ? '' : 'checked'}>
@@ -20554,6 +22071,7 @@ function renderSettings(page) {
         <button class="btn" id="plugin-sample" type="button">安装示例插件</button>
         <button class="btn" id="plugin-create" type="button">新建插件</button>
         <button class="btn" id="plugin-open" type="button">打开插件目录</button>
+        <button class="btn" id="plugin-market" type="button">🏪 插件市场</button>
         <span class="hint-text" id="plugin-hint"></span>
       </div>
       <div id="plugin-list" style="margin-top:14px"></div>
@@ -21210,12 +22728,22 @@ function renderSettings(page) {
   };
 
   $('set-mirror').value = c.mirror;
-  $('set-mirror').onchange = () => applyAndSave({ mirror: $('set-mirror').value });
+  // 全局下拉 = 一次改三类；逐项面板里还能再单独覆盖
+  $('set-mirror').onchange = async () => {
+    const v = $('set-mirror').value;
+    try {
+      for (const g of ['versions', 'libraries', 'assets']) await api.mirrorSetSource(g, v);
+    } catch (e) { /* 逐项设置失败不影响总开关 */ }
+    applyAndSave({ mirror: v });
+    toast('下载源已切换（三类文件一起改）');
+  };
   $('set-lang').value = c.language || 'auto';
   $('set-lang').onchange = () => {
     const v = $('set-lang').value;
     applyAndSave({ language: v });
-    window.i18n.setLang(v);
+    // 'auto' 也要原样落 localStorage，否则会被具体语言覆盖、丢掉「跟随系统」
+    try { localStorage.setItem('cm_lang', v); } catch (e) { /* ignore */ }
+    if (window.i18n && v !== 'auto') window.i18n.setLang(v);
     location.reload();
   };
   // 设置页下拉换自定义弹出列表（滚动条可见 + 滚轮可滚）
@@ -21532,7 +23060,7 @@ function renderSettings(page) {
     // 装模组不走对话模型，直接搜 Modrinth
     if (aiMode === 'install') {
       if (!src) return toast('先说想装哪个模组', true);
-      return aiInstallMod(src);
+      return openAiModAssistant(src);
     }
     const cfg = aiCfg();
     if (!cfg.apiKey) return toast('星云 AI 还没配 Key，先在上面填写并保存', true);
@@ -22262,8 +23790,8 @@ function renderSettings(page) {
     }
     const cur = (state.updateInfo || {}).version || '1.0.0';
     $('up-cur').textContent = upChannel === 'android'
-      ? `Windows v${cur} · 手机版独立通道（独立版号）`
-      : `v${cur} · ${updateChannelLabel(upChannel)}通道`;
+      ? `Windows v${padVer(cur)} · 手机版独立通道（独立版号）`
+      : `v${padVer(cur)} · ${updateChannelLabel(upChannel)}通道`;
   };
   if (upChannelBox) {
     upChannelBox.querySelectorAll('.seg').forEach((btn) => {
@@ -22299,7 +23827,7 @@ function renderSettings(page) {
   refreshUpActions(pendingUpdate
     ? (pendingUpdate.platform === 'android'
       ? `手机版版本 v${pendingUpdate.latest}（可打开下载页获取 APK）`
-      : `发现新版本 v${pendingUpdate.latest}（当前 v${pendingUpdate.current}）`
+      : `发现新版本 v${padVer(pendingUpdate.latest)}（当前 v${padVer(pendingUpdate.current)}）`
         + ((state.updateInfo || {}).portable ? ' · 免安装版请到下载页取新版' : ''))
     : '');
 
@@ -22517,10 +24045,10 @@ function renderSettings(page) {
       const status = res.platform === 'android'
         ? `手机版版本 v${res.latest}（Windows 端不自动安装；可打开下载页获取 APK · ${updateChannelLabel(upChannel)}通道 · ${source}）`
         : res.hasUpdate
-          ? `发现新版本 v${res.latest}（当前 v${res.current} · ${updateChannelLabel(upChannel)}通道 · ${source}）${res.portable ? ' · 免安装版请到下载页取新版' : ''}`
-          : `已是最新版 v${res.current}（${updateChannelLabel(upChannel)}通道 · ${source}）`;
+          ? `发现新版本 v${padVer(res.latest)}（当前 v${padVer(res.current)} · ${updateChannelLabel(upChannel)}通道 · ${source}）${res.portable ? ' · 免安装版请到下载页取新版' : ''}`
+          : `已是最新版 v${padVer(res.current)}（${updateChannelLabel(upChannel)}通道 · ${source}）`;
       refreshUpActions(status);
-      toast(res.platform === 'android' ? `手机版版本 v${res.latest}` : (res.hasUpdate ? `发现新版本 v${res.latest}` : '已是最新版'));
+      toast(res.platform === 'android' ? `手机版版本 v${res.latest}` : (res.hasUpdate ? `发现新版本 v${padVer(res.latest)}` : '已是最新版'));
     } catch (e) {
       toast(`检查更新失败：${e.message}`, true);
       $('up-status').textContent = `检查失败：${e.message}`;
@@ -23029,7 +24557,9 @@ function bindGlobalEvents() {
   if (api.onMcpConfirm) api.onMcpConfirm((p) => enqueueMcpConfirm(p));
   api.onProgress((p) => {
     if (state.currentPage === 'home') {
-      showHomeProgress(`下载校验 ${p.completed}/${p.total} · ${p.current}`, p.percent);
+      // 带上实时速度：下载慢的时候能一眼看出是网络慢还是卡住了
+      const sp = p && p.speed ? ` · ${(p.speed / 1048576).toFixed(1)} MB/s` : '';
+      showHomeProgress(`下载游戏文件 ${p.completed}/${p.total}${sp} · ${p.current}`, p.percent);
     }
     // 下载中的长条胶囊：进度条跟着动，标题里的文件/阶段同步刷新
     if (islandDl.key && islandDl.entry) {
@@ -23723,7 +25253,7 @@ function toast(message, isError = false, island = null) {
   // 否则一个 fetch failed 会被拉成一整条横跨顶栏的长方形，挡住搜索和按钮。
   if (island !== false && !isError) {
     islandShown = islandNotify(Object.assign(
-      { title: message, err: isError, ico: isError ? '⚠️' : '🔔' },
+      { title: message, err: isError, ico: isError ? '⚠️' : '🔔', compact: true },
       island,
     )) === true;
   }
@@ -23754,7 +25284,7 @@ const islandState = {
 };
 const ISLAND_MAX = 3;
 const ISLAND_DEDUPE_MS = 2500;
-const ISLAND_EXPAND_DELAY = 0;      // 不再先停顿：弹出后立刻展开，去掉 1 秒卡顿
+const ISLAND_EXPAND_DELAY = 260;    // 先让圆圈从顶部落下，再横向展开（毫秒）
 const ISLAND_QUEUE_MAX = 8;         // 队列上限，极端刷屏时只保留最近 8 条
 
 /** 根据通知内容生成一条胶囊 */
@@ -23804,6 +25334,11 @@ function islandPillEl(item) {
   }
   pill.classList.toggle('err', !!item.err);
   pill.classList.toggle('has-bar', item.progress != null);
+  // 纯图标轻提示：仅当调用方标记 compact，且没有描述/进度条/操作按钮时才收起文字，
+  // 避免把下载进度、授权、带说明的通知误删成一个看不懂的图标。
+  const compact = item.compact === true && !item.desc && item.progress == null &&
+    !(Array.isArray(item.actions) && item.actions.length);
+  pill.classList.toggle('island-compact', compact);
   return pill;
 }
 
@@ -23877,10 +25412,15 @@ function islandPush(item) {
     islandDismiss(victim);
   }
 
-  // 苹果式弹出：从顶部落下后立刻横向展开，不再先停留成小圆圈
+  // 苹果式两段入场：先只加 pop 让圆圈从顶部落下，落定后再展开成胶囊
   void entry.el.offsetWidth;                 // 先画出起始态，入场动画才跑得起来
-  entry.el.classList.add('pop', 'expanded');
-  entry.expandTimer = null;
+  entry.el.classList.add('pop');
+  entry.expandTimer = setTimeout(() => {
+    entry.expandTimer = null;
+    if (entry.leaving) return;
+    entry.expandedReady = true;
+    entry.el.classList.add('expanded');
+  }, ISLAND_EXPAND_DELAY);
 
   entry.el.onclick = () => {
     // 授权通知必须点按钮，点空白不关，避免误触把「允许」吞掉
@@ -23908,7 +25448,7 @@ function islandPush(item) {
   if (item.sticky) return;
 
   // 后面还有排队的话，这条停留时间缩短，好让下一条尽快接上
-  const baseHold = item.hold || 3400;
+  const baseHold = item.hold || (item.compact ? 1500 : 3400);
   const hold = islandState.queue.length ? Math.min(baseHold, 1600) : baseHold;
   entry.timer = setTimeout(() => islandDismiss(entry), ISLAND_EXPAND_DELAY + hold);
 }
@@ -23964,6 +25504,7 @@ function islandDlStart(key, title, desc) {
     islandDl.entry = exist;
     if (exist.titleEl && title) exist.titleEl.textContent = title;
     if (exist.descEl && desc) exist.descEl.textContent = desc;
+    exist.expandedReady = true;
     exist.el.classList.add('expanded');
     return;
   }
@@ -23990,7 +25531,13 @@ function islandDlStart(key, title, desc) {
   islandDl.entry = entry;
   list.prepend(entry.el);
   void entry.el.offsetWidth;
-  entry.el.classList.add('pop', 'expanded');
+  entry.el.classList.add('pop');
+  entry.expandTimer = setTimeout(() => {
+    entry.expandTimer = null;
+    if (entry.leaving) return;
+    entry.expandedReady = true;
+    entry.el.classList.add('expanded');
+  }, ISLAND_EXPAND_DELAY);
   entry.el.onclick = () => renderPage('downloads');
 }
 
@@ -24001,8 +25548,8 @@ function islandDlUpdate(key, pct, patch = {}) {
   if (e.lastPct == null || p >= e.lastPct) e.lastPct = p;
   const shown = Math.max(p, e.lastPct || 0);
   if (e.fill) e.fill.style.width = `${shown.toFixed(1)}%`;
-  // 进度只改内容，不动入场状态：保证长条一直是展开的
-  if (!e.leaving) e.el.classList.add('expanded');
+  // 进度只改内容，不动入场状态：展开定时器触发后再保持长条展开，避免提前展开
+  if (!e.leaving && e.expandedReady) e.el.classList.add('expanded');
   if (patch.title && e.titleEl) e.titleEl.textContent = patch.title;
   if (patch.desc && e.descEl) e.descEl.textContent = patch.desc;
   else if (e.descEl && !patch.desc) e.descEl.textContent = `已下载 ${shown.toFixed(0)}%`;
@@ -24020,6 +25567,8 @@ function islandDlEnd(key, title, desc) {
     return;
   }
   islandDlUpdate(key, 100, { title: title || (e.titleEl && e.titleEl.textContent) || '下载完成', desc: desc || '已完成 100%' });
+  // 完成时整条岛换成功态：进度条由白转绿，像苹果岛下载完成的那一下
+  try { if (e.el) e.el.classList.add('done'); } catch (err) { /* 视觉标记失败不影响收尾 */ }
   // 完成提示停在「已安装完成」约 2 秒，再整体收回一次，不再重弹
   setTimeout(() => islandDismiss(e), 2000);
   if (islandDl.entry === e) islandDl.entry = null;
@@ -24343,61 +25892,67 @@ const AI_AGENT_TOOL_DEFS = [
       const query = String(a.query || '').trim();
       if (!query) throw new Error('缺少搜索词 query');
       const inst = (state.config && state.config.instances || {})[state.selectedInstance] || {};
-      const mcVersion = String(a.mcVersion || inst.versionId || '').trim();
-      const loader = String(a.loader || inst.loader || '').trim();
+      const mcVersion = String(a.mcVersion || (inst && mcVerOf(inst.versionId)) || '').trim();
+      const loader = String(a.loader || (inst && (inst.modLoader || inst.loader)) || '').trim();
       const type = String(a.type || 'mod').toLowerCase() === 'modpack' ? 'modpack' : 'mod';
-      const r = await api.mrSearch(query, mcVersion, loader, type);
+      const r = await api.mrSearchPage(query, mcVersion, loader, type, 0);
       const items = (r && r.items || []).slice(0, 6);
       if (!items.length) return { summary: `Modrinth 没搜到「${query}」${mcVersion ? '（' + mcVersion + '）' : ''}` };
-      const lines = items.map((x, i) => `${i + 1}. ${x.name}（${x.slug || x.id}）— ${x.summary || '无简介'}`);
+      const lines = items.map((x, i) => `${i + 1}. ${x.name}${aiModCn(x.slug || x.id) ? `（${aiModCn(x.slug || x.id)}）` : ''}（${x.slug || x.id}）— ${x.summary || '无简介'}`);
       return { summary: `找到 ${r.total || items.length} 个结果，前 ${items.length} 个：\n${lines.join('\n')}`, data: items };
     },
   },
   {
-    id: 'install_mod', name: '安装模组', icon: '⬇️', perm: 'mods', desc: '在 Modrinth 找到模组版本并直接下载到当前实例 mods 目录；会逐步说明进度，并记录可回退的上一次安装', args: '{"projectId":"jei","mcVersion":"1.20.1","loader":"fabric"}',
+    id: 'install_mod', name: '安装模组', icon: '⬇️', perm: 'mods', desc: '在 Modrinth 找到模组版本，递归解析并自动安装必需前置，再下载到当前实例 mods 目录；会逐步说明进度，并记录可回退的上一次安装', args: '{"projectId":"jei","mcVersion":"1.20.1","loader":"fabric"}',
     run: async (a) => {
       const projectId = String(a.projectId || '').trim();
       if (!projectId) throw new Error('缺少 projectId；先用 search_mods 找到模组');
       const inst = (state.config && state.config.instances || {})[state.selectedInstance] || {};
-      const mcVersion = String(a.mcVersion || inst.versionId || '').trim();
-      const loader = String(a.loader || inst.loader || '').trim();
-      const gdir = state.config.gameDir;
+      const mcVersion = String(a.mcVersion || (inst && mcVerOf(inst.versionId)) || '').trim();
+      const loader = String(a.loader || (inst && (inst.modLoader || inst.loader)) || '').trim();
+      const gdir = (inst && instGameDir(inst)) || state.config.gameDir;
       if (!gdir) throw new Error('还没设置游戏目录');
-      toast(`安装模组 1/3：解析「${projectId}」的可用版本…`);
-      const versions = await api.mrVersions(projectId, mcVersion, loader);
-      const v = (versions || [])[0];
-      if (!v) throw new Error(`这个模组没有 ${mcVersion || '当前版本'} / ${loader || '当前加载器'} 的版本`);
-      const file = (v.files || []).find((f) => f.primary) || (v.files || [])[0];
-      if (!file) throw new Error('这个版本没有可下载文件');
-      const fileName = String(file.filename || file.name || '').trim();
+      if (!mcVersion) throw new Error('当前实例没有 Minecraft 版本信息；请先选中 Java 实例，或在调用参数里给出 mcVersion');
+      if (!loader) throw new Error('当前实例没有加载器信息；请先选中 Fabric / Forge / Quilt / NeoForge 实例，或在调用参数里给出 loader');
+      toast(`安装模组：正在解析「${projectId}」的版本和必需前置…`);
+      const plan = await aiResolveModPlan(projectId, mcVersion, loader);
+      const main = plan[plan.length - 1];
+      if (!main) throw new Error('这个模组没有可安装文件');
+      const fileName = String(main.file.name || main.file.filename || '').trim();
       if (!fileName) throw new Error('下载文件缺少文件名');
+      const deps = plan.slice(0, -1);
 
-      // 同名文件已存在时绝不覆盖：先让玩家在模组页确认删除，避免回退时把旧模组弄丢。
-      try {
-        const raw = await api.modsList(gdir);
-        const items = Array.isArray(raw) ? raw : ((raw && raw.items) || []);
-        const exists = items.some((x) => String(x.fileName || x.name || x.file || '').toLowerCase() === fileName.toLowerCase());
-        if (exists) throw new Error(`mods 目录里已经有 ${fileName}，为避免覆盖旧模组，本次没有安装。请先在模组页删除旧文件，或换一个版本。`);
-      } catch (e) {
-        if (/已经有/.test(e.message || '')) throw e;
-        // 列表读不到不阻塞安装，但下面仍不会覆盖（下载器自身会处理）
+      // 同名文件已存在时绝不覆盖：主文件先拦，前置已存在则跳过。
+      const raw = await api.modsList(gdir).catch(() => []);
+      const items = Array.isArray(raw) ? raw : ((raw && raw.items) || []);
+      const exists = new Set(items.map((x) => String(x.fileName || x.name || x.file || '').toLowerCase()));
+      if (exists.has(fileName.toLowerCase())) {
+        throw new Error(`mods 目录里已经有 ${fileName}，为避免覆盖旧模组，本次没有安装。请先在模组页删除旧文件，或换一个版本。`);
       }
 
-      toast(`安装模组 2/3：下载 ${fileName}…`);
-      const dest = await api.mrDownload(file, gdir, 'mod');
-      const destPath = typeof dest === 'string' ? dest : (dest && (dest.path || dest.filePath)) || `${gdir}\\mods\\${fileName}`;
-      toast(`安装模组 3/3：已写入 ${destPath}`);
+      const files = [];
+      for (const item of plan) {
+        const name = String(item.file.name || item.file.filename || '').trim();
+        if (!name) continue;
+        if (exists.has(name.toLowerCase())) continue;
+        toast(`下载 ${name}…`);
+        const dest = await api.mrDownload(item.file, gdir, 'mod');
+        const destPath = typeof dest === 'string' ? dest : (dest && (dest.path || dest.filePath)) || `${gdir}\\mods\\${name}`;
+        files.push({ fileName: name, path: destPath });
+        exists.add(name.toLowerCase());
+      }
       const record = {
         gameDir: gdir,
         fileName,
         projectId,
-        name: v.name || projectId,
-        path: destPath,
+        name: main.name || projectId,
+        path: files.find((f) => f.fileName === fileName)?.path || `${gdir}\\mods\\${fileName}`,
+        files,
         at: Date.now(),
       };
       try { localStorage.setItem('aiLastModInstall', JSON.stringify(record)); } catch (e) {}
       return {
-        summary: `安装步骤：\n1/3 找到「${v.name || projectId}」可用版本\n2/3 下载 ${fileName}\n3/3 已写入 ${destPath}\n如果装错了，直接说“撤回刚才装的模组”，我会删掉这一次装进去的文件。`,
+        summary: `安装完成：\n1 找到「${main.name || projectId}」可用版本\n${deps.length ? `2 自动装上 ${deps.length} 个必需前置：${deps.map(aiPlanName).join('、')}\n` : ''}3 已安装 ${files.map((f) => f.fileName).join('、')}\n如果装错了，直接说“撤回刚才装的模组”，我会删掉这一次装进去的文件。`,
         data: record,
       };
     },
@@ -24410,9 +25965,18 @@ const AI_AGENT_TOOL_DEFS = [
       if (!rec || !rec.fileName || !rec.gameDir) {
         return { summary: '没有找到可以撤回的 AI 安装记录。为了避免误删，我不会猜文件名。' };
       }
-      await api.modsDelete(rec.gameDir, rec.fileName);
+      const files = Array.isArray(rec.files) && rec.files.length
+        ? rec.files
+        : [{ fileName: rec.fileName, path: rec.path }];
+      const deleted = [];
+      for (const f of files) {
+        const name = String(f.fileName || f.name || '').trim();
+        if (!name) continue;
+        await api.modsDelete(rec.gameDir, name);
+        deleted.push(name);
+      }
       try { localStorage.removeItem('aiLastModInstall'); } catch (e) {}
-      return { summary: `已撤回：删除了「${rec.name || rec.fileName}」的 ${rec.fileName}。玩家原来的模组没有动。`, data: rec };
+      return { summary: `已撤回：删除了「${rec.name || rec.fileName}」的 ${deleted.join('、') || rec.fileName}。玩家原来的模组没有动。`, data: rec };
     },
   },
   {
@@ -24850,7 +26414,7 @@ init();
 (function liquidPress() {
   if (window.__liquidPress) return;
   window.__liquidPress = true;
-  var SEL = '.btn,.nav-item,.ver-chip,.tab,.seg,.ver-cell,.user-chip,.win-btn,.icon-btn,.preset-tab';
+  var SEL = '.btn,.nav-item,.ver-chip,.tab,.seg,.ver-cell,.user-chip,.win-btn,.icon-btn,.preset-tab,.aimod-install,.aimod-detail,.aimod-searchbtn,.aimod-chip,.aimod-glassbtn,.aimod-more,.aimod-yes,.aimod-no,.aimod-doctor,.aimod-mic,.aimod-send,.aimod-notice-open';
   var cur = null;
   function down(e) {
     if (e.button !== 0) return;

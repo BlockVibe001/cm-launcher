@@ -4,6 +4,34 @@ const { app } = require('electron');
 
 let configPath = null;
 let cache = null;
+let lastSnapshotAt = 0;
+let lastInstanceCount = null;
+
+function snapshotConfig(force) {
+  try {
+    if (!configPath || !fs.existsSync(configPath)) return;
+    // 永远保留「上一次」配置，任何一次误写都能退回一步
+    fs.copyFileSync(configPath, `${configPath}.bak`);
+    const now = Date.now();
+    const count = Object.keys((cache && cache.instances) || {}).length;
+    // 定时快照 + 实例数量突然减少时立即快照：覆盖「实例被清空」这种事故
+    const countDropped = lastInstanceCount !== null && count < lastInstanceCount;
+    if (force || countDropped || now - lastSnapshotAt > 5 * 60 * 1000) {
+      const dir = path.join(app.getPath('userData'), 'config-backups');
+      fs.mkdirSync(dir, { recursive: true });
+      const d = new Date();
+      const name = `config-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}.json`;
+      fs.copyFileSync(configPath, path.join(dir, name));
+      const files = fs.readdirSync(dir).filter((f) => /^config-.*\.json$/.test(f)).sort();
+      while (files.length > 30) {
+        const old = files.shift();
+        try { fs.unlinkSync(path.join(dir, old)); } catch (_) {}
+      }
+      lastSnapshotAt = now;
+    }
+    lastInstanceCount = count;
+  } catch (_) { /* 备份失败不能阻断正常保存 */ }
+}
 
 function defaults() {
   return {
@@ -11,12 +39,19 @@ function defaults() {
     javaPath: '',
     minMemory: 512,
     maxMemory: 4096,
+    autoMemory: true,           // 每次启动按物理内存 + 模组数量自动计算 -Xmx
     width: 854,
     height: 480,
     jvmArgs: '',
     speedBoost: true,           // 游戏加速：自适应堆 + G1 调优参数 + 提升进程优先级
+    autostart: false,           // 开机自启（写入系统登录项）
+    // 全局快捷键（Electron accelerator 语法，留空 = 不注册）
+    hotkeys: { toggle: '', launch: '' },
+    aiCrash: true,              // 崩溃归因弹窗里显示「AI 分析」按钮
     mirror: 'bmcl',
     showSnapshots: false,
+    // 下载并发线程数（同时进行的 HTTP 下载数），1–256
+    downloadThreads: 64,
     selectedInstance: 'default',
     instances: {
       default: {
@@ -39,21 +74,26 @@ function defaults() {
     skinHistory: [], // 最近用过的皮肤 [{path,name,t}]，点击即可重新使用
     // UI 主题
     accent: 'axolotl',
-    theme: 'dark',              // 外观模式：dark 深色 | light 浅色 | oled 纯黑 | system 跟随系统
-    // 自定义背景（设置页可上传）
-    wallpaperType: 'builtin',   // builtin 内置渐变 | custom 用户上传
+    theme: 'oled',              // 外观模式：dark 深色 | light 浅色 | oled 纯黑 | system 跟随系统
+    // 背景（设置页可选）
+    wallpaperType: 'builtin',   // builtin 内置渐变 | custom 用户上传 | dynamic 内置动态 | none 无壁纸
     wallpaperUrl: '',           // 自定义背景文件绝对路径
     wallpaperKind: '',          // image 静态图 | animated 动图 | video 视频 | live 实况照片
     wallpaperLive: '',          // 实况照片抽出的视频路径（可空）
+    wallpaperDynamic: '',       // 内置动态壁纸 id（aurora / nebula / breathe / grid / liquid / flow）
+    wallpaperPerfAuto: true,    // 低性能模式：帧耗时持续超标时自动降级为静帧
     // 界面外观偏好（设置页可实时调整）
     ui: {
-      glassLevel: 55,     // 液态玻璃通透度 0–100，100 = 全部透明
-      glassMaterial: 'custom',  // 材质档：custom 自定义 | transparent 透明 | acrylic 亚克力 | solid 不透明
+      glassLevel: 74,     // 液态玻璃通透度 0–100；74 对应「透明」档
+      glassMaterial: 'clear',  // 材质档：custom 自定义 | clear 透明 | acrylic 亚克力 | solid 不透明
       glassAuto: true,    // 窗口失焦时自动省电
       density: 'normal',  // 界面密度：compact | normal | cozy
       aura: 'std',        // 背景氛围光斑：off | soft | std | strong
+      renderer: 'desktop', // 界面渲染器：desktop 桌面 | mobile 手机适配
     },
     servers: [],
+    // 一键开服（独立服务端）：userData/servers/<id>/ 下的服务器清单
+    localServers: [],
     // EasyTier 联机用的公共共享节点（留空则用内置候选）
     easytierNodes: [],
     // 内置浏览器：下载落地方式 auto 自动分流 | ask 每次询问 | queue 只存下载目录
@@ -76,6 +116,8 @@ function defaults() {
     recipePackFormat: 15,
     // 首页桌面
     homeMode: 'widget',   // 'simple' 简洁列表 | 'widget' 小组件桌面
+    launchTarget: 'java', // 首页启动目标：java | bedrock（重启后保持）
+    bedrockKind: 'stable',// 基岩版启动版本：stable 正式版 | preview 预览版
     homeWidgets: [
       { id: 'greeting', visible: true, span: 2 },
       { id: 'pinnedInstances', visible: true, span: 1 },
@@ -88,7 +130,17 @@ function defaults() {
     ],
     // 启动器自更新：更新地址由玩家自己填，留空则不检查
     update: {
-      url: '',
+      // 正式版 / 测试版各用各的更新地址，互不影响。
+      // 留空时主进程回退到不同的官方 GitHub 接口（latest / 全量列表）。
+      urlStable: '',
+      urlBeta: '',
+      // 安卓专用更新地址：独立于 Windows 正式版/测试版，避免版本号互相覆盖
+      urlAndroid: '',
+      // 本机更新源目录；留空用 <userData>/更新源/正式、/测试 与 /安卓
+      sourceStable: '',
+      sourceBeta: '',
+      sourceAndroid: '',
+      channel: 'stable',   // stable = 正式版，beta = 测试版，android = 安卓专用
       autoCheck: true,
       lastCheckAt: 0,
     },
@@ -98,6 +150,22 @@ function defaults() {
     newsCacheAt: 0,
     // 实验功能：通知浮岛（顶部正中弹出的液态玻璃胶囊）
     islandEnabled: false,
+    // 通知浮岛垂直偏移（px）：负数上移、正数下移，默认 -10（比旧的 16px 再上移 10px）
+    notifyOffsetY: -10,
+    // 通知分类开关：只控制启动器内的浮岛提示，游戏退出的系统通知由 notifyOnExit 控制
+    notifyTypes: { download: true, launch: true, exit: true, system: true },
+    // 按天游玩记录：{ 'YYYY-MM-DD': { seconds, launches, crashes, instances } }
+    playDaily: {},
+    // 插件：disabled 里是用户手动停用的插件 id
+    plugins: { disabled: [] },
+    // 云同步（WebDAV）：密码单独加密存在 sync-credentials.json，不进入这里
+    sync: { url: '', username: '', includeSaves: false, lastSyncAt: 0 },
+    // 云端备份：先完整实现后端，入口默认锁住（enabled=false），仅用于开发验证
+    cloudBackup: { enabled: false, lastBackupAt: 0 },
+    // 定时自动备份：默认关闭，开启后按 intervalHours 备份当前实例存档，保留 keep 份
+    autoBackup: { enabled: false, intervalHours: 6, keep: 5, onExit: true, lastRunAt: 0 },
+    // 逐项镜像源（versions / libraries / assets）；没设过的分组回退到 mirror 总开关
+    mirrors: {},
   };
 }
 
@@ -137,6 +205,7 @@ function sanitize(c) {
   const ui = c.ui || {};
   if (!['compact', 'normal', 'cozy'].includes(ui.density)) ui.density = 'normal';
   if (!['off', 'soft', 'std', 'strong'].includes(ui.aura)) ui.aura = 'std';
+  if (!['desktop', 'mobile'].includes(ui.renderer)) ui.renderer = 'desktop';
   const g = Number(ui.glassLevel);
   ui.glassLevel = Number.isFinite(g) ? Math.max(0, Math.min(100, Math.round(g))) : 55;
   // 档位只认这四个；早期版本叫 transparent 的那个档现在叫 clear（透明），
@@ -171,6 +240,11 @@ function sanitize(c) {
   }
 
   c.speedBoost = c.speedBoost !== false;
+  c.aiCrash = c.aiCrash !== false;
+  c.autostart = c.autostart === true;
+  // 并发线程数：旧配置没有这个键时给默认值；非法值收敛到 1–256
+  const dt = parseInt(c.downloadThreads, 10);
+  c.downloadThreads = Number.isFinite(dt) ? Math.max(1, Math.min(256, dt)) : 64;
 
   // 默认实例必须跟随全局游戏目录：旧配置里它存着 C 盘旧路径的快照，
   // 会把全局目录的修改「吃掉」。值等于旧默认路径时一律清空交回全局。
@@ -181,13 +255,63 @@ function sanitize(c) {
   }
 
   c.islandEnabled = c.islandEnabled === true;
+  const no = parseInt(c.notifyOffsetY, 10);
+  c.notifyOffsetY = Number.isFinite(no) ? Math.max(-40, Math.min(40, no)) : -10;
+  // 老配置没有 notifyTypes 时默认全开，升级后不会突然少掉提示
+  const nt = c.notifyTypes || {};
+  c.notifyTypes = {
+    download: nt.download !== false,
+    launch: nt.launch !== false,
+    exit: nt.exit !== false,
+    system: nt.system !== false,
+  };
+  if (!c.playDaily || typeof c.playDaily !== 'object' || Array.isArray(c.playDaily)) c.playDaily = {};
+  if (!c.plugins || typeof c.plugins !== 'object' || Array.isArray(c.plugins)) c.plugins = { disabled: [] };
+  if (!Array.isArray(c.plugins.disabled)) c.plugins.disabled = [];
+  // 云同步：密码不在配置里，只保留地址、用户名、开关与上次同步时间
+  const sy = (c.sync && typeof c.sync === 'object' && !Array.isArray(c.sync)) ? c.sync : {};
+  sy.url = typeof sy.url === 'string' ? sy.url.trim() : '';
+  sy.username = typeof sy.username === 'string' ? sy.username : '';
+  sy.includeSaves = sy.includeSaves === true;
+  sy.lastSyncAt = Number.isFinite(Number(sy.lastSyncAt)) ? Number(sy.lastSyncAt) : 0;
+  c.sync = sy;
+
+  // 云端备份：功能锁默认关闭，只有明确开启（开发验证）才允许真实上传/下载
+  const cb = (c.cloudBackup && typeof c.cloudBackup === 'object' && !Array.isArray(c.cloudBackup))
+    ? c.cloudBackup : {};
+  cb.enabled = cb.enabled === true;
+  cb.lastBackupAt = Number.isFinite(Number(cb.lastBackupAt)) ? Number(cb.lastBackupAt) : 0;
+  c.cloudBackup = cb;
   if (!['', 'image', 'animated', 'video', 'live'].includes(c.wallpaperKind || '')) c.wallpaperKind = '';
-  if (c.wallpaperType !== 'custom') c.wallpaperType = 'builtin';
+  if (!['builtin', 'custom', 'dynamic', 'none'].includes(c.wallpaperType)) c.wallpaperType = 'builtin';
+  // 动态壁纸 id 只认内置的六套；非法值回落极光，避免老配置/手改配置把界面搞成空白
+  const WALL_FX = ['aurora', 'nebula', 'breathe', 'grid', 'liquid', 'flow'];
+  if (!WALL_FX.includes(c.wallpaperDynamic)) c.wallpaperDynamic = c.wallpaperType === 'dynamic' ? 'aurora' : '';
+  c.wallpaperPerfAuto = c.wallpaperPerfAuto !== false;
 
   // 更新配置兜底：地址只保证是字符串（URL 是否合法等真要请求时再判），
   // lastCheckAt 若不是数字，「6 小时内不重复检查」就永远失效，统一归零。
   const up = c.update || {};
-  up.url = typeof up.url === 'string' ? up.url.trim() : '';
+  // 老配置只有 url：迁移到正式版，测试版留空走自己的默认地址
+  if (!up.urlStable && typeof up.url === 'string') up.urlStable = up.url;
+  up.urlStable = typeof up.urlStable === 'string' ? up.urlStable.trim() : '';
+  up.urlBeta = typeof up.urlBeta === 'string' ? up.urlBeta.trim() : '';
+  up.urlAndroid = typeof up.urlAndroid === 'string' ? up.urlAndroid.trim() : '';
+  // 旧默认地址 releases/latest/download/update.json 在仓库里没有资产，保留它只会 404；
+  // 旧版正式 / 测试 / 手机共用 GitHub releases API，升级后统一迁到三个独立目录。
+  const legacy = (v) => !v || /api\.github\.com\/repos\/BlockVibe001\/cm-launcher\/releases/i.test(v);
+  if (legacy(up.urlStable)) up.urlStable = '';
+  if (legacy(up.urlBeta)) up.urlBeta = '';
+  if (legacy(up.urlAndroid)) up.urlAndroid = '';
+  // 测试版和手机版不能共用同一个地址
+  if (up.urlBeta && (up.urlBeta === up.urlStable || up.urlBeta === up.urlAndroid)) up.urlBeta = '';
+  if (up.urlAndroid && up.urlAndroid === up.urlStable) up.urlAndroid = '';
+  up.sourceStable = typeof up.sourceStable === 'string' ? up.sourceStable.trim() : '';
+  up.sourceBeta = typeof up.sourceBeta === 'string' ? up.sourceBeta.trim() : '';
+  up.sourceAndroid = typeof up.sourceAndroid === 'string' ? up.sourceAndroid.trim() : '';
+  delete up.url;
+  // 通道只认 stable / beta / android，老配置或手改后一律回落正式版
+  up.channel = ['beta', 'android'].includes(up.channel) ? up.channel : 'stable';
   up.lastCheckAt = Number.isFinite(Number(up.lastCheckAt)) ? Number(up.lastCheckAt) : 0;
   up.autoCheck = up.autoCheck !== false;
   c.update = up;
@@ -209,7 +333,10 @@ function deepMerge(base, over) {
 function save() {
   ensure();
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(cache, null, 2));
+  snapshotConfig(false);
+  const tmp = `${configPath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(cache, null, 2));
+  fs.renameSync(tmp, configPath);
 }
 
 function getAll() {

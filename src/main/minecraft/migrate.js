@@ -13,7 +13,8 @@ const LAUNCHERS = [
     name: 'PCL2',
     fullName: 'Plain Craft Launcher 2',
     icon: '🟦',
-    dirNames: ['PCL', 'Plain Craft Launcher 2'],
+    dirNames: ['PCL', 'Plain Craft Launcher 2', 'PCL2'],
+    exeNames: ['PCL.exe', 'Plain Craft Launcher 2.exe'],
   },
   {
     id: 'hmcl',
@@ -21,6 +22,65 @@ const LAUNCHERS = [
     fullName: 'Hello Minecraft! Launcher',
     icon: '🟩',
     dirNames: ['HMCL', '.hmcl'],
+    exeNames: ['HMCL.exe'],
+  },
+  {
+    id: 'baka',
+    name: 'BakaXL',
+    fullName: 'BakaXL Network',
+    icon: '🟨',
+    dirNames: ['BakaXL'],
+    exeNames: ['BakaXL.exe'],
+  },
+  {
+    id: 'xmcl',
+    name: 'XMCL',
+    fullName: 'XMCL / 星芒启动器',
+    icon: '🟦',
+    dirNames: ['XMCL', 'xmcl'],
+  },
+  {
+    id: 'atl',
+    name: 'ATLauncher',
+    fullName: 'ATLauncher',
+    icon: '🟩',
+    dirNames: ['ATLauncher'],
+  },
+  {
+    id: 'axolotl',
+    name: 'Axolotl',
+    fullName: '美西螈启动器',
+    icon: '🩷',
+    dirNames: ['Axolotl', 'axolotl', '美西螈启动器', '启动器'],
+    exeNames: ['Axolotl Launcher.exe'],
+  },
+  {
+    id: 'prism',
+    name: 'Prism',
+    fullName: 'Prism Launcher',
+    icon: '🟪',
+    dirNames: ['PrismLauncher'],
+    instanceSubdir: 'instances',
+  },
+  {
+    id: 'multimc',
+    name: 'MultiMC',
+    fullName: 'MultiMC',
+    icon: '🟫',
+    dirNames: ['MultiMC'],
+    instanceSubdir: 'instances',
+  },
+  {
+    id: 'curseforge',
+    name: 'CurseForge',
+    fullName: 'CurseForge Launcher',
+    icon: '🟠',
+    dirNames: [],
+    // CurseForge 没有固定“启动器目录”，实例固定放在这两个位置
+    instanceRoots: () => [
+      path.join(app.getPath('home'), 'curseforge', 'minecraft', 'Instances'),
+      path.join(app.getPath('home'), 'Documents', 'curseforge', 'minecraft', 'Instances'),
+    ],
   },
 ];
 
@@ -62,8 +122,13 @@ function safeName(s) {
 
 function copyDirRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
+  const destAbs = path.resolve(dest);
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
     const s = path.join(src, entry.name);
+    // 复制目标如果正好位于源目录内部（例如我们的游戏目录就是对方的目录），
+    // 跳过包含目标的那一层，否则会把刚创建的副本再拷进自己，无限递归。
+    const rel = path.relative(path.resolve(s), destAbs);
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) continue;
     const d = path.join(dest, entry.name);
     if (entry.isDirectory()) copyDirRecursive(s, d);
     else if (entry.isFile()) fs.copyFileSync(s, d);
@@ -79,11 +144,22 @@ function uniqueDir(root, name) {
 
 /* ---------- 探测启动器数据目录 ---------- */
 
+/** 枚举本机存在的盘符（Windows 下 C:\ 到 Z:\ 逐个试，Linux/mac 返回空） */
+function driveRoots() {
+  if (process.platform !== 'win32') return [];
+  const out = [];
+  for (let i = 67; i <= 90; i++) {          // C..Z
+    const d = String.fromCharCode(i) + ':\\';
+    if (exists(d)) out.push(d);
+  }
+  return out;
+}
+
 function launcherDataDirs(spec) {
   const appData = app.getPath('appData');
   const home = app.getPath('home');
-  // PCL2 既可能把配置放 %APPDATA%\PCL，也可能把整个启动器丢在桌面 / 文档 / 下载里，
-  // 只认 %APPDATA% 会让装在别处的 PCL2 一律「扫不到」。
+  // PCL2 / HMCL 既可能把配置放 %APPDATA%，也可能整个启动器丢在桌面、文档、下载，
+  // 甚至直接放在 D:/E: 这类非系统盘的根目录 —— 只认 C 盘默认位置会把它们全漏掉。
   const bases = process.platform === 'win32'
     ? [
       appData,
@@ -94,6 +170,16 @@ function launcherDataDirs(spec) {
       path.join(home, 'Downloads'),
       path.join(home, 'OneDrive', 'Desktop'),
       path.join(home, 'OneDrive', 'Documents'),
+      path.join(home, 'AppData', 'Roaming'),
+      ...driveRoots(),
+      ...driveRoots().flatMap((d) => [
+        path.join(d, 'AppData', 'Roaming'),
+        path.join(d, 'AppData', 'Local'),
+        path.join(d, 'Games'),
+        path.join(d, 'Minecraft'),
+        path.join(d, 'MC'),
+        path.join(d, '启动器'),
+      ]),
     ]
     : [path.join(home, '.config'), path.join(home, 'Library', 'Application Support'), home];
   const out = [];
@@ -103,10 +189,30 @@ function launcherDataDirs(spec) {
       if (isDir(dir) && exists(dir) && !out.includes(dir)) out.push(dir);
     }
   }
+  // 目录名不完全一样也要认：PCL2(1)、PCL2 备份、启动器、xxx-launcher 这类同样算
+  for (const base of bases) {
+    if (!isDir(base)) continue;
+    for (const name of subdirs(base)) {
+      const dir = path.join(base, name);
+      if (out.includes(dir)) continue;
+      const low = name.toLowerCase();
+      const hitName = spec.dirNames.some((k) => {
+        const kk = k.toLowerCase();
+        return kk.length >= 3 && (low === kk || low.startsWith(kk) || low.includes(kk));
+      }) || low.includes('launcher') || low.includes('启动器');
+      let hitExe = false;
+      if (!hitName && Array.isArray(spec.exeNames) && spec.exeNames.length) {
+        try {
+          hitExe = fs.readdirSync(dir).some((f) => spec.exeNames.some((e) => f.toLowerCase() === e.toLowerCase()));
+        } catch (e) { hitExe = false; }
+      }
+      if (hitName || hitExe) out.push(dir);
+    }
+  }
   return out;
 }
 
-/** 除了启动器数据目录，官方 / PCL2 默认的游戏目录也要算进来 */
+/** 除了启动器数据目录，官方 / PCL2 默认的游戏目录也要算进来（含非系统盘的 .minecraft） */
 function defaultGameDirs() {
   const home = app.getPath('home');
   const appData = app.getPath('appData');
@@ -116,6 +222,16 @@ function defaultGameDirs() {
     path.join(home, 'AppData', 'Roaming', '.minecraft'),
     path.join(home, 'Desktop', '.minecraft'),
     path.join(home, 'Documents', '.minecraft'),
+    // 常见「把 .minecraft 放在别的盘」的布局：E:\AppData\Roaming\.minecraft、E:\Minecraft\.minecraft 等
+    ...driveRoots().flatMap((d) => [
+      path.join(d, '.minecraft'),
+      path.join(d, 'AppData', 'Roaming', '.minecraft'),
+      path.join(d, 'AppData', 'Local', '.minecraft'),
+      path.join(d, 'Minecraft', '.minecraft'),
+      path.join(d, 'MC', '.minecraft'),
+      path.join(d, 'Games', 'Minecraft', '.minecraft'),
+      path.join(d, 'Games', '.minecraft'),
+    ]),
   ];
   return [...new Set(out)].filter((d) => looksLikeGameDir(d));
 }
@@ -161,6 +277,14 @@ function looksLikeGameDir(dir) {
   if (!isDir(dir)) return false;
   return exists(path.join(dir, 'versions')) || exists(path.join(dir, 'saves'))
     || exists(path.join(dir, 'mods')) || exists(path.join(dir, 'libraries'));
+}
+
+/** Prism/MultiMC 的实例目录里真正的游戏目录是 .minecraft 子目录 */
+function normalizeInstanceDir(inst) {
+  const inner = path.join(inst, '.minecraft');
+  if (looksLikeGameDir(inner)) return inner;
+  if (looksLikeGameDir(inst)) return inst;
+  return '';
 }
 
 /** 读取一个版本目录的信息 */
@@ -277,6 +401,27 @@ function detect() {
   const claimed = new Set();
 
   for (const spec of LAUNCHERS) {
+    // Prism / MultiMC / CurseForge：游戏目录是“实例”子目录，逐实例扫
+    if (spec.instanceSubdir || spec.instanceRoots) {
+      const roots = typeof spec.instanceRoots === 'function'
+        ? spec.instanceRoots()
+        : launcherDataDirs(spec).map((d) => path.join(d, spec.instanceSubdir));
+      const dirs = [];
+      for (const root of roots) {
+        if (!isDir(root)) continue;
+        for (const name of subdirs(root)) {
+          const g = normalizeInstanceDir(path.join(root, name));
+          // 同一个实例目录会被 Prism / MultiMC 同时扫到，前面已经认过的就别重复列
+          if (g && !dirs.includes(g) && !claimed.has(path.resolve(g))) dirs.push(g);
+        }
+      }
+      if (!dirs.length) continue;
+      const item = collectFor(spec, roots.find((r) => isDir(r)) || path.dirname(dirs[0]), dirs);
+      if (!item) continue;
+      found.push(item);
+      for (const g of item.gameDirs) claimed.add(path.resolve(g.dir));
+      continue;
+    }
     const dataDirs = launcherDataDirs(spec);
     for (const dataDir of dataDirs) {
       const item = collectFor(spec, dataDir,
@@ -294,9 +439,9 @@ function detect() {
   if (gameDirs.length) {
     found.push({
       id: 'pcl2',
-      name: 'PCL2',
-      fullName: 'Plain Craft Launcher 2（默认游戏目录）',
-      icon: '🟦',
+      name: '本机 .minecraft',
+      fullName: '本机已有的游戏目录（可直接搬进来）',
+      icon: '🟩',
       dataDir: leftovers[0],
       settings: { maxMemory: 0, source: '' },
       gameDirs,
@@ -390,12 +535,10 @@ async function run(payload, onProgress) {
         // 复制版本核心文件
         const destVer = path.join(ourGameDir, 'versions', id);
         if (!exists(destVer)) copyDirRecursive(v.dir, destVer);
-        if (v.isolated) {
-          targetGameDir = uniqueDir(path.join(ourGameDir, 'instances'), instName);
-          copyDirRecursive(v.gameRoot, targetGameDir);
-        } else {
-          targetGameDir = srcGameDir;
-        }
+        // 游戏目录（隔离版是 .minecraft，非隔离版是游戏根）整体复制到实例自己名下，
+        // 副本才真正独立，不会和源启动器共用 libraries / assets / mods。
+        targetGameDir = uniqueDir(path.join(ourGameDir, 'instances'), instName);
+        copyDirRecursive(v.gameRoot, targetGameDir);
       }
 
       const instId = `mg-${Date.now().toString(36)}-${result.instances.length}`;
@@ -523,10 +666,16 @@ async function changeGameDir(newDir, move, onStep) {
   // 不允许把游戏目录设到启动器自己的数据目录里（配置会和游戏文件互相嵌套）
   try {
     const userData = path.resolve(app.getPath('userData'));
-    if (target === userData || path.relative(userData, target) === '') {
+    const relUser = path.relative(userData, target);
+    if (!relUser || (!relUser.startsWith('..') && !path.isAbsolute(relUser))) {
       throw new Error('游戏目录不能设置为启动器的数据目录');
     }
   } catch (e) { if (e.message.startsWith('游戏目录不能')) throw e; }
+  // 目标落在当前游戏目录内部时，移动会把旧目录套进自己的子目录
+  const relOld = path.relative(oldDir, target);
+  if (relOld && !relOld.startsWith('..') && !path.isAbsolute(relOld)) {
+    throw new Error('新目录不能位于当前游戏目录内部');
+  }
 
   fs.mkdirSync(target, { recursive: true });
 

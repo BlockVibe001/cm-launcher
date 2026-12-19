@@ -1,0 +1,229 @@
+/* ==========================================================================
+   苹果灵动岛（Dynamic Island）· 顶部通知重做
+   --------------------------------------------------------------------------
+   要点：
+     1. 纯黑本体（苹果的岛就是黑，不是半透明灰玻璃），只有边缘一圈极细反光
+     2. 收起是一条窄药丸：图标 + 标题前几个字，横向省略
+     3. 展开成大药丸：图标 / 标题 / 描述 / 进度条，圆角从 999 收到 26px
+     4. 动效走弹性曲线，像“被捏出来的”、不是淡入
+     5. 进度条细线化，完成时转绿
+   ========================================================================== */
+
+/* ---------- 1. 本体 ---------- */
+.island-pill {
+  height: 36px;
+  min-width: 0;
+  max-width: 132px;
+  padding: 0;
+  border-radius: 999px;
+  background: #000 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 10px 30px -12px rgba(0, 0, 0, 0.85),
+    0 2px 8px rgba(0, 0, 0, 0.35) !important;
+  transform: translateY(-18px) scale(0.82);
+  opacity: 0;
+  transition:
+    transform 0.52s cubic-bezier(0.22, 1.28, 0.34, 1),
+    opacity 0.18s ease,
+    max-width 0.46s cubic-bezier(0.22, 1.16, 0.34, 1),
+    border-radius 0.46s cubic-bezier(0.22, 1.16, 0.34, 1),
+    height 0.32s cubic-bezier(0.22, 1.16, 0.34, 1),
+    box-shadow 0.2s ease;
+}
+
+/* 边缘那一圈镜面：苹果的岛边缘总有一道极细的亮弧 */
+.island-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0) 38%,
+    rgba(255, 255, 255, 0) 66%,
+    rgba(255, 255, 255, 0.05) 100%);
+  opacity: 0.9;
+}
+
+.island-pill.pop {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.island-pill.expanded {
+  max-width: min(468px, calc(100vw - 28px));
+  height: auto;
+  min-height: 60px;
+  border-radius: 26px;
+  padding: 0;
+}
+
+.island-pill.leaving {
+  opacity: 0;
+  transform: translateY(-10px) scale(0.9);
+  pointer-events: none;
+}
+
+.island-pill:hover {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 16px 40px -14px rgba(0, 0, 0, 0.9) !important;
+}
+
+/* 带按钮的会更高一点 */
+.island-pill.has-actions.expanded {
+  max-width: min(620px, calc(100vw - 24px));
+  min-height: 60px;
+  padding: 8px 0;
+}
+
+/* ---------- 2. 图标：收起时小圆，展开时略大 ---------- */
+.island-ico {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0 8px 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: width 0.3s ease, height 0.3s ease, border-radius 0.3s ease, margin 0.3s ease;
+}
+
+.island-pill.expanded .island-ico {
+  width: 30px;
+  height: 30px;
+  margin: 0 10px 0 16px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+/* ---------- 3. 文字：收起态只显示标题前几个字 ---------- */
+.island-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 72px;
+  padding: 0 12px 0 0;
+  opacity: 1;
+  transform: none;
+  transition: max-width 0.4s cubic-bezier(0.22, 1.16, 0.34, 1), opacity 0.2s ease;
+}
+
+.island-pill.expanded .island-text {
+  max-width: min(360px, calc(100vw - 150px));
+  padding: 0 18px 0 0;
+}
+
+.island-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff !important;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.island-pill.expanded .island-title {
+  font-size: 13px;
+  white-space: normal;
+}
+
+.island-desc {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.58) !important;
+  line-height: 1.3;
+}
+
+/* 收起态：描述和进度条一律不占位置 */
+.island-pill:not(.expanded) .island-desc,
+.island-pill:not(.expanded) .island-bar,
+.island-pill:not(.expanded) .island-actions {
+  display: none !important;
+}
+
+/* ---------- 4. 进度条：细线，苹果那种“一丝” ---------- */
+.island-bar {
+  margin-top: 5px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.island-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffffff, #d8ecff);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+  transition: width 0.4s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+/* 完成态：进度条转绿（下载结束的“已安装完成”会带 success 语义时就绿） */
+.island-pill.done .island-bar i {
+  background: linear-gradient(90deg, #30d158, #7dffa0);
+  box-shadow: 0 0 8px rgba(48, 209, 88, 0.6);
+}
+
+/* ---------- 5. 按钮：白胶囊 / 苹果蓝主按钮 ---------- */
+.island-act {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.island-act:hover { background: rgba(255, 255, 255, 0.24); transform: translateY(-1px); }
+.island-act:active { transform: scale(0.96); }
+.island-act.primary {
+  background: #0a84ff;
+  border-color: transparent;
+  color: #fff;
+}
+.island-act.primary:hover { background: #2a97ff; }
+
+/* 报错：图标块泛红 */
+.island-pill.err .island-ico {
+  background: rgba(255, 69, 58, 0.9);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(255, 69, 58, 0.5);
+}
+
+/* 浅色模式：岛依然是黑的（苹果也不给它换色），只把阴影调浅 */
+html body[data-mode="light"] .island-pill {
+  background: #000 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 12px 34px -14px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* ---------- 6. 展开后的宽度与进度条观感 ---------- */
+.island-pill.expanded {
+  min-width: min(352px, calc(100vw - 40px));
+}
+.island-bar {
+  height: 4px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+.island-bar i {
+  background: linear-gradient(90deg, #ffffff, #e6f4ff) !important;
+}

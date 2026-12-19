@@ -8,6 +8,14 @@ contextBridge.exposeInMainWorld('api', {
   setDownloadMode: (mode) => ipcRenderer.invoke('browser:setDownloadMode', mode),
   openDownloadDir: () => ipcRenderer.invoke('downloads:openDir'),
 
+  // 前进 / 后退 / 刷新：交给主进程操作 webview 的 webContents，
+  // 跨域页面下 webview 元素自身的 history API 在 Electron 33 已不可靠
+  state: () => ipcRenderer.invoke('bw:state'),
+  back: () => ipcRenderer.invoke('bw:history', 'back'),
+  forward: () => ipcRenderer.invoke('bw:history', 'forward'),
+  reload: () => ipcRenderer.invoke('bw:history', 'reload'),
+  stop: () => ipcRenderer.invoke('bw:history', 'stop'),
+
   // 窗口控制（无边框）
   minimize: () => ipcRenderer.send('bw:window', 'minimize'),
   toggleMaximize: () => ipcRenderer.send('bw:window', 'maximize'),
@@ -16,5 +24,6 @@ contextBridge.exposeInMainWorld('api', {
   // 主进程推过来的事件
   onNavigate: (cb) => ipcRenderer.on('bw:navigate', (_e, url) => cb(url)),
   onNewTab: (cb) => ipcRenderer.on('bw:newTab', (_e, url) => cb(url)),
+  onState: (cb) => ipcRenderer.on('bw:state', (_e, st) => cb(st)),
   onDownload: (cb) => ipcRenderer.on('bw:download', (_e, info) => cb(info)),
 });
